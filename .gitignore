@@ -1,0 +1,29 @@
+# Swift & Xcode build artifacts
+.build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+dist/
+
+# macOS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Local recordings, models, caches & secrets
+*.wav
+*.m4a
+*.mp3
+*.aiff
+*.flac
+*.caf
+*.safetensors
+*.gguf
+*.mlmodelc/
+*.env
+.env.*
+*.pem
+*.p12
+*.mobileprovision
