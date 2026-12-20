@@ -4,25 +4,24 @@ import SwiftUI
 struct WaveformView: View {
     let samples: [Float]
     let isActive: Bool
-    var accentColor: Color = SoraTheme.recordCrimson
+    var accentColor: Color = SoraTheme.accent
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
             let count = max(1, samples.count)
-            let spacing: CGFloat = 3
+            let spacing: CGFloat = 2.5
             let totalSpacing = spacing * CGFloat(count - 1)
-            let barWidth = max(2.0, (geo.size.width - totalSpacing) / CGFloat(count))
+            let barWidth = max(2.0, min(3.2, (geo.size.width - totalSpacing) / CGFloat(count)))
 
             HStack(alignment: .center, spacing: spacing) {
-                ForEach(Array(samples.enumerated()), id: \.offset) { index, level in
-                    let normalized = isActive ? CGFloat(max(0.08, min(1.0, level))) : 0.12
-                    let height = max(4, normalized * geo.size.height)
-                    let opacity = 0.35 + (Double(index) / Double(count)) * 0.65
+                ForEach(Array(samples.enumerated()), id: \.offset) { _, level in
+                    let normalized = isActive ? CGFloat(max(0.06, min(1.0, level))) : 0.08
+                    let height = max(3, normalized * geo.size.height)
 
                     RoundedRectangle(cornerRadius: barWidth / 2, style: .continuous)
-                        .fill(isActive ? accentColor.opacity(opacity) : SoraTheme.inkTertiary.opacity(0.35))
+                        .fill(isActive ? accentColor : SoraTheme.waveformMuted.opacity(0.45))
                         .frame(width: barWidth, height: height)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: height)
                 }

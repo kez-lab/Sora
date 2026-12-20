@@ -12,14 +12,31 @@ final class SoraViewModel: ObservableObject {
     @Published var selectedMeetingID: UUID?
     @Published var searchQuery: String = ""
     @Published var sidebarFilter: SidebarMeetingFilter = .all
+    @Published var isCalendarVisible: Bool = false
+    @Published var selectedCalendarDate: Date? = nil
     @Published var selectedSpeakerFilterID: String?
     @Published var showBookmarkedOnly: Bool = false
 
-    // Document UX State (Phase 1 & 2)
+    // Document UX State (Option A Studio)
     @Published var layoutMode: SoraLayoutMode = .unified
+    @Published var isInspectorVisible: Bool = true
+    @Published var isNarrowInspectorPresented: Bool = false
+    @Published var followPlayback: Bool = true
+    @Published var hideSpeakerLabels: Bool = false {
+        didSet {
+            UserDefaults.standard.set(hideSpeakerLabels, forKey: "sora.hideSpeakerLabels")
+            if hideSpeakerLabels {
+                selectedSpeakerFilterID = nil
+            }
+        }
+    }
     @Published var isDocumentSearchVisible: Bool = false
     @Published var inDocumentSearchQuery: String = ""
     @Published var currentSearchMatchIndex: Int = 0
+    @Published var noteDraft: String = ""
+    @Published var noteDraftTimestamp: TimeInterval?
+    @Published var focusNoteComposerRequestID: Int = 0
+    @Published var renameTitleRequestID: Int = 0
     @Published var transcriptFontScale: Double = 1.0 {
         didSet {
             UserDefaults.standard.set(transcriptFontScale, forKey: "sora.transcriptFontScale")
@@ -27,9 +44,21 @@ final class SoraViewModel: ObservableObject {
     }
 
     // Engine & System State (Phase 3 & 4)
-    @Published var selectedModel: SoraModelVariant = .transcribe2_8bit
-    @Published var selectedLanguage: SoraLanguage = .korean
-    @Published var enableDiarization: Bool = true
+    @Published var selectedModel: SoraModelVariant = .transcribe2_8bit {
+        didSet {
+            UserDefaults.standard.set(selectedModel.rawValue, forKey: "sora.selectedModel")
+        }
+    }
+    @Published var selectedLanguage: SoraLanguage = .korean {
+        didSet {
+            UserDefaults.standard.set(selectedLanguage.rawValue, forKey: "sora.selectedLanguage")
+        }
+    }
+    @Published var enableDiarization: Bool = true {
+        didSet {
+            UserDefaults.standard.set(enableDiarization, forKey: "sora.enableDiarization")
+        }
+    }
     @Published var showFloatingHUD: Bool = true {
         didSet {
             UserDefaults.standard.set(showFloatingHUD, forKey: "sora.showFloatingHUD")
@@ -41,6 +70,7 @@ final class SoraViewModel: ObservableObject {
         }
     }
 
+    @Published var showSettings: Bool = false
     @Published var showModelManager: Bool = false
     @Published var showShortcutsHelp: Bool = false
     @Published var cachedModels: [CachedModelEntry] = []
@@ -54,6 +84,8 @@ final class SoraViewModel: ObservableObject {
     // Recording draft state
     @Published var activeRecordingMeetingID: UUID?
     @Published var liveNotesDraft: String = ""
+    @Published var liveMemoInput: String = ""
+    @Published var liveMemoTimestamp: TimeInterval?
 
     // Sub-controllers
     let recorder: AudioRecorder
@@ -63,6 +95,7 @@ final class SoraViewModel: ObservableObject {
     private let repository: any MeetingRepositoryProtocol
     private let pipeline: any MeetingPipelineProtocol
     private var activeTask: Task<Void, Never>?
+    private var pendingTranscriptionIDs: [UUID] = []
     private var toastDismissWorkItem: DispatchWorkItem?
 
     init(
@@ -82,6 +115,20 @@ final class SoraViewModel: ObservableObject {
         if UserDefaults.standard.object(forKey: "sora.showFloatingHUD") != nil {
             self.showFloatingHUD = UserDefaults.standard.bool(forKey: "sora.showFloatingHUD")
         }
+        if UserDefaults.standard.object(forKey: "sora.hideSpeakerLabels") != nil {
+            self.hideSpeakerLabels = UserDefaults.standard.bool(forKey: "sora.hideSpeakerLabels")
+        }
+        if let rawModel = UserDefaults.standard.string(forKey: "sora.selectedModel"),
+           let savedModel = SoraModelVariant(rawValue: rawModel) {
+            self.selectedModel = savedModel
+        }
+        if let rawLang = UserDefaults.standard.string(forKey: "sora.selectedLanguage"),
+           let savedLang = SoraLanguage(rawValue: rawLang) {
+            self.selectedLanguage = savedLang
+        }
+        if UserDefaults.standard.object(forKey: "sora.enableDiarization") != nil {
+            self.enableDiarization = UserDefaults.standard.bool(forKey: "sora.enableDiarization")
+        }
 
         refreshModelCacheStatus()
         if let first = selectedMeeting {
@@ -97,7 +144,13 @@ final class SoraViewModel: ObservableObject {
 
     var filteredMeetings: [Meeting] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let calendar = Calendar.current
         return meetings.filter { meeting in
+            if let selectedDate = selectedCalendarDate,
+               !calendar.isDate(meeting.createdAt, inSameDayAs: selectedDate) {
+                return false
+            }
+
             switch sidebarFilter {
             case .all: break
             case .pinned:
@@ -117,10 +170,13 @@ final class SoraViewModel: ObservableObject {
 
     var groupedMeetings: [(title: String, items: [Meeting])] {
         let calendar = Calendar.current
-        let now = Date()
+        if let selectedDate = selectedCalendarDate {
+            guard !filteredMeetings.isEmpty else { return [] }
+            return [(Self.calendarSectionTitle(for: selectedDate, calendar: calendar), filteredMeetings)]
+        }
+
         var pinned: [Meeting] = []
         var today: [Meeting] = []
-        var thisWeek: [Meeting] = []
         var earlier: [Meeting] = []
 
         for meeting in filteredMeetings {
@@ -130,9 +186,6 @@ final class SoraViewModel: ObservableObject {
             }
             if calendar.isDateInToday(meeting.createdAt) {
                 today.append(meeting)
-            } else if let weekAgo = calendar.date(byAdding: .day, value: -7, to: now),
-                      meeting.createdAt >= weekAgo {
-                thisWeek.append(meeting)
             } else {
                 earlier.append(meeting)
             }
@@ -141,9 +194,95 @@ final class SoraViewModel: ObservableObject {
         var groups: [(String, [Meeting])] = []
         if !pinned.isEmpty { groups.append(("고정됨", pinned)) }
         if !today.isEmpty { groups.append(("오늘", today)) }
-        if !thisWeek.isEmpty { groups.append(("최근 7일", thisWeek)) }
-        if !earlier.isEmpty { groups.append(("이전 회의", earlier)) }
+        if !earlier.isEmpty { groups.append(("이전 녹음", earlier)) }
         return groups
+    }
+
+    func toggleCalendarDate(_ date: Date, calendar: Calendar = .current) {
+        let day = calendar.startOfDay(for: date)
+        if let current = selectedCalendarDate, calendar.isDate(current, inSameDayAs: day) {
+            selectedCalendarDate = nil
+            return
+        }
+        selectedCalendarDate = day
+        if let firstOnDay = filteredMeetings.first,
+           selectedMeetingID == nil || !filteredMeetings.contains(where: { $0.id == selectedMeetingID }) {
+            selectMeeting(firstOnDay.id)
+        }
+    }
+
+    func clearCalendarDate() {
+        selectedCalendarDate = nil
+    }
+
+    func meetingCountsByDay(calendar: Calendar = .current) -> [Date: Int] {
+        var counts: [Date: Int] = [:]
+        for meeting in meetings {
+            let day = calendar.startOfDay(for: meeting.createdAt)
+            counts[day, default: 0] += 1
+        }
+        return counts
+    }
+
+    static func calendarSectionTitle(for date: Date, calendar: Calendar = .current) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        if calendar.isDateInToday(date) {
+            f.dateFormat = "M월 d일"
+            return "오늘 · \(f.string(from: date))"
+        }
+        f.dateFormat = "yyyy년 M월 d일 (E)"
+        return f.string(from: date)
+    }
+
+    static func calendarChipLabel(for date: Date, calendar: Calendar = .current) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        if calendar.isDateInToday(date) {
+            f.dateFormat = "M월 d일"
+            return "오늘 (\(f.string(from: date)))"
+        }
+        f.dateFormat = "M월 d일 (E)"
+        return f.string(from: date)
+    }
+
+    func toggleHideSpeakerLabels() {
+        hideSpeakerLabels.toggle()
+    }
+
+    func requestTitleRename(for meetingID: UUID? = nil) {
+        if let targetID = meetingID, targetID != selectedMeetingID {
+            selectMeeting(targetID)
+        }
+        guard selectedMeeting != nil else { return }
+        renameTitleRequestID += 1
+    }
+
+    var storageDirectoryURL: URL {
+        if let localRepo = repository as? LocalMeetingRepository {
+            return localRepo.baseDirectory
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return appSupport.appendingPathComponent("Sora", isDirectory: true)
+    }
+
+    func revealStorageInFinder() {
+        let url = storageDirectoryURL
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(url)
+    }
+
+    func searchSnippet(for meeting: Meeting) -> String? {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return nil }
+        if let seg = meeting.segments.first(where: { $0.text.lowercased().contains(q) }) {
+            return seg.text
+        }
+        let noteLine = meeting.notes
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty && $0.lowercased().contains(q) })
+        return noteLine
     }
 
     /// Segments visible in the active document respecting speaker, bookmark, and search filters.
@@ -164,7 +303,13 @@ final class SoraViewModel: ObservableObject {
         let q = inDocumentSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return [] }
         return visibleSegments(for: meeting)
-            .filter { $0.text.lowercased().contains(q) || meeting.speaker(for: $0.speakerID).displayName.lowercased().contains(q) }
+            .filter { seg in
+                if seg.text.lowercased().contains(q) { return true }
+                if !hideSpeakerLabels && meeting.speaker(for: seg.speakerID).displayName.lowercased().contains(q) {
+                    return true
+                }
+                return false
+            }
             .map(\.id)
     }
 
@@ -197,13 +342,81 @@ final class SoraViewModel: ObservableObject {
         selectedMeetingID = id
         selectedSpeakerFilterID = nil
         showBookmarkedOnly = false
+        isDocumentSearchVisible = false
+        inDocumentSearchQuery = ""
         currentSearchMatchIndex = 0
+        followPlayback = true
+        noteDraft = ""
+        noteDraftTimestamp = nil
+        isNarrowInspectorPresented = false
         if let meeting = selectedMeeting {
             let url = repository.audioURL(for: meeting.audioFileName)
             player.load(url: url)
         } else {
             player.stop()
         }
+    }
+
+    func toggleInspector(isNarrow: Bool = false) {
+        if isNarrow {
+            isNarrowInspectorPresented.toggle()
+        } else {
+            isInspectorVisible.toggle()
+        }
+    }
+
+    func requestNoteComposerFocus(isNarrow: Bool = false) {
+        if isNarrow {
+            isNarrowInspectorPresented = true
+        } else {
+            isInspectorVisible = true
+        }
+        focusNoteComposerRequestID += 1
+    }
+
+    func updateNoteDraft(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            noteDraftTimestamp = nil
+        } else if noteDraftTimestamp == nil {
+            noteDraftTimestamp = player.currentTime
+        }
+        noteDraft = text
+    }
+
+    func submitNoteDraft(for meetingID: UUID) {
+        let trimmed = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let stamp = noteDraftTimestamp ?? player.currentTime
+        appendStampedNote(meetingID: meetingID, timestamp: stamp, text: trimmed)
+        noteDraft = ""
+        noteDraftTimestamp = nil
+    }
+
+    func updateLiveMemoInput(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            liveMemoTimestamp = nil
+        } else if liveMemoTimestamp == nil {
+            liveMemoTimestamp = recorder.elapsedTime
+        }
+        liveMemoInput = text
+    }
+
+    func submitLiveMemo() {
+        let trimmed = liveMemoInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let stampTime = liveMemoTimestamp ?? recorder.elapsedTime
+        let stamp = TimeFormatter.mmss(stampTime)
+        let entry = "[\(stamp)] \(trimmed)"
+        if liveNotesDraft.isEmpty {
+            liveNotesDraft = entry
+        } else {
+            liveNotesDraft += "\n\(entry)"
+        }
+        liveMemoInput = ""
+        liveMemoTimestamp = nil
+        showToast("\(stamp)에 메모를 남겼습니다")
     }
 
     // MARK: - Playback & Keyboard Navigation
@@ -261,6 +474,8 @@ final class SoraViewModel: ObservableObject {
                 activeRecordingMeetingID = meetingID
                 selectedMeetingID = meetingID
                 liveNotesDraft = ""
+                liveMemoInput = ""
+                liveMemoTimestamp = nil
                 persist()
                 if showFloatingHUD {
                     floatingHUD.show(viewModel: self)
@@ -305,6 +520,8 @@ final class SoraViewModel: ObservableObject {
             floatingHUD.close()
             activeRecordingMeetingID = nil
             liveNotesDraft = ""
+            liveMemoInput = ""
+            liveMemoTimestamp = nil
             deleteMeeting(meetingID)
             showToast("녹음이 취소되었습니다")
         }
@@ -344,46 +561,133 @@ final class SoraViewModel: ObservableObject {
     }
 
     // MARK: - Audio Import Flow
+    private nonisolated static let fallbackAudioExtensions: Set<String> = [
+        "wav", "m4a", "mp3", "aiff", "aif", "caf", "aac", "flac"
+    ]
+
+    nonisolated static func isSupportedAudioFile(_ url: URL) -> Bool {
+        guard url.isFileURL, !url.hasDirectoryPath else { return false }
+        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentTypeKey]) {
+            if values.isDirectory == true {
+                return false
+            }
+            if let contentType = values.contentType, contentType.conforms(to: .audio) {
+                return true
+            }
+        }
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty else { return false }
+        if let type = UTType(filenameExtension: ext), type.conforms(to: .audio) {
+            return true
+        }
+        return fallbackAudioExtensions.contains(ext)
+    }
+
     func importAudioFile() {
         let panel = NSOpenPanel()
         panel.title = "회의 오디오 파일 불러오기"
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.wav, .mpeg4Audio, .mp3, .aiff, .audio]
 
-        guard panel.runModal() == .OK, let sourceURL = panel.url else { return }
-        importAudioFile(from: sourceURL)
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        importAudioFiles(from: panel.urls)
     }
 
     func importAudioFile(from sourceURL: URL) {
-        bannerError = nil
-        do {
-            let (fileName, destURL) = try repository.importAudioFile(from: sourceURL)
-            let audioFile = try? AVAudioFile(forReading: destURL)
-            let duration: TimeInterval = {
-                guard let af = audioFile, af.processingFormat.sampleRate > 0 else { return 0 }
-                return Double(af.length) / af.processingFormat.sampleRate
-            }()
+        importAudioFiles(from: [sourceURL])
+    }
 
-            let title = sourceURL.deletingPathExtension().lastPathComponent
-            let meeting = Meeting(
-                title: title.isEmpty ? defaultMeetingTitle(for: Date()) : title,
-                createdAt: Date(),
-                duration: duration,
-                audioFileName: fileName,
-                languageCode: selectedLanguage.rawValue,
-                modelIdentifier: selectedModel.repoID,
-                status: .processing
-            )
-
-            meetings.insert(meeting, at: 0)
-            selectedMeetingID = meeting.id
-            persist()
-            player.load(url: destURL)
-            runTranscription(for: meeting.id)
-        } catch {
-            bannerError = "오디오 파일을 불러오지 못했습니다: \(error.localizedDescription)"
+    @discardableResult
+    func importAudioFiles(from sourceURLs: [URL]) -> Int {
+        guard !sourceURLs.isEmpty else { return 0 }
+        guard !recorder.isRecording else {
+            bannerError = "녹음 중에는 오디오 파일을 불러올 수 없습니다. 녹음을 먼저 종료해 주세요."
+            return 0
         }
+
+        let validURLs = sourceURLs.filter { Self.isSupportedAudioFile($0) }
+        let skippedCount = sourceURLs.count - validURLs.count
+        guard !validURLs.isEmpty else {
+            bannerError = "지원하는 오디오 파일(WAV, M4A, MP3, AIFF, FLAC 등)만 불러올 수 있습니다."
+            return 0
+        }
+
+        bannerError = nil
+        var importedEntries: [(meeting: Meeting, destURL: URL)] = []
+        var lastError: Error?
+
+        for sourceURL in validURLs {
+            let accessing = sourceURL.startAccessingSecurityScopedResource()
+            defer {
+                if accessing {
+                    sourceURL.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            do {
+                let (fileName, destURL) = try repository.importAudioFile(from: sourceURL)
+                let audioFile = try? AVAudioFile(forReading: destURL)
+                let duration: TimeInterval = {
+                    guard let af = audioFile, af.processingFormat.sampleRate > 0 else { return 0 }
+                    return Double(af.length) / af.processingFormat.sampleRate
+                }()
+
+                let title = sourceURL.deletingPathExtension().lastPathComponent
+                let meeting = Meeting(
+                    title: title.isEmpty ? defaultMeetingTitle(for: Date()) : title,
+                    createdAt: Date(),
+                    duration: duration,
+                    audioFileName: fileName,
+                    languageCode: selectedLanguage.rawValue,
+                    modelIdentifier: selectedModel.repoID,
+                    status: .processing
+                )
+                importedEntries.append((meeting, destURL))
+            } catch {
+                lastError = error
+            }
+        }
+
+        guard !importedEntries.isEmpty else {
+            if let lastError {
+                bannerError = "오디오 파일을 불러오지 못했습니다: \(lastError.localizedDescription)"
+            }
+            return 0
+        }
+
+        for entry in importedEntries.reversed() {
+            meetings.insert(entry.meeting, at: 0)
+        }
+
+        if let first = importedEntries.first {
+            selectedMeetingID = first.meeting.id
+            player.load(url: first.destURL)
+        }
+        persist()
+
+        let importedIDs = importedEntries.map(\.meeting.id)
+        let wasAlreadyProcessing = processingMeetingID != nil
+        if wasAlreadyProcessing {
+            pendingTranscriptionIDs.append(contentsOf: importedIDs)
+        } else if let firstID = importedIDs.first {
+            if importedIDs.count > 1 {
+                pendingTranscriptionIDs.append(contentsOf: importedIDs.dropFirst())
+            }
+            runTranscription(for: firstID)
+        }
+
+        if let lastError {
+            bannerError = "일부 파일을 불러오지 못했습니다: \(lastError.localizedDescription)"
+        } else if skippedCount > 0 {
+            showToast("오디오 \(importedEntries.count)개 불러옴 (지원하지 않는 파일 \(skippedCount)개 제외)")
+        } else if importedEntries.count > 1 {
+            showToast("오디오 파일 \(importedEntries.count)개를 불러왔습니다. 순서대로 전사합니다")
+        } else if wasAlreadyProcessing {
+            showToast("전사 대기열에 추가했습니다")
+        }
+
+        return importedEntries.count
     }
 
     // MARK: - Model Cache & Transcription Pipeline
@@ -443,6 +747,7 @@ final class SoraViewModel: ObservableObject {
         }
 
         activeTask?.cancel()
+        pendingTranscriptionIDs.removeAll { $0 == meetingID }
         bannerError = nil
         processingMeetingID = meetingID
         let model = selectedModel
@@ -491,6 +796,7 @@ final class SoraViewModel: ObservableObject {
                 processingStage = .completed
                 processingMeetingID = nil
                 refreshModelCacheStatus()
+                processNextPendingTranscription()
             } catch {
                 guard !Task.isCancelled else { return }
                 updateMeeting(id: meetingID) { m in
@@ -500,6 +806,17 @@ final class SoraViewModel: ObservableObject {
                 processingStage = .failed(error.localizedDescription)
                 processingMeetingID = nil
                 bannerError = error.localizedDescription
+                processNextPendingTranscription()
+            }
+        }
+    }
+
+    private func processNextPendingTranscription() {
+        while !pendingTranscriptionIDs.isEmpty {
+            let nextID = pendingTranscriptionIDs.removeFirst()
+            if let meeting = meetings.first(where: { $0.id == nextID }), meeting.status == .processing {
+                runTranscription(for: nextID)
+                return
             }
         }
     }
@@ -516,11 +833,18 @@ final class SoraViewModel: ObservableObject {
         }
         processingMeetingID = nil
         processingStage = .idle
+        processNextPendingTranscription()
     }
 
     // MARK: - Editing, Diarization Correction & Management
     func updateMeetingTitle(_ id: UUID, title: String) {
         updateMeeting(id: id) { $0.title = title }
+    }
+
+    func commitMeetingTitle(_ id: UUID, draft: String) {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        updateMeetingTitle(id, title: trimmed)
     }
 
     func updateMeetingNotes(_ id: UUID, notes: String) {
@@ -587,6 +911,13 @@ final class SoraViewModel: ObservableObject {
         updateMeeting(id: meetingID) { meeting in
             if let idx = meeting.segments.firstIndex(where: { $0.id == segmentID }) {
                 meeting.segments[idx].isBookmarked.toggle()
+                if !meeting.segments[idx].isBookmarked {
+                    // Remove any live recording markers attached to this segment so pins stay in sync.
+                    let segments = meeting.segments
+                    meeting.recordingMarkers.removeAll { marker in
+                        Self.closestSegmentIndex(in: segments, to: marker) == idx
+                    }
+                }
             }
         }
     }
@@ -612,8 +943,13 @@ final class SoraViewModel: ObservableObject {
     }
 
     func copySegmentToClipboard(meeting: Meeting, segment: TranscriptSegment) {
-        let speakerName = meeting.speaker(for: segment.speakerID).displayName
-        let text = "[\(TimeFormatter.mmss(segment.startTime))] \(speakerName): \(segment.text)"
+        let text: String
+        if hideSpeakerLabels {
+            text = "[\(TimeFormatter.mmss(segment.startTime))] \(segment.text)"
+        } else {
+            let speakerName = meeting.speaker(for: segment.speakerID).displayName
+            text = "[\(TimeFormatter.mmss(segment.startTime))] \(speakerName): \(segment.text)"
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         showToast("발화 내용이 복사되었습니다")
@@ -621,6 +957,14 @@ final class SoraViewModel: ObservableObject {
 
     func deleteMeeting(_ id: UUID) {
         guard let idx = meetings.firstIndex(where: { $0.id == id }) else { return }
+        pendingTranscriptionIDs.removeAll { $0 == id }
+        let wasProcessingDeleted = processingMeetingID == id
+        if wasProcessingDeleted {
+            activeTask?.cancel()
+            activeTask = nil
+            processingMeetingID = nil
+            processingStage = .idle
+        }
         let removed = meetings.remove(at: idx)
         repository.deleteAudio(for: removed)
         if selectedMeetingID == id {
@@ -632,6 +976,9 @@ final class SoraViewModel: ObservableObject {
             }
         }
         persist()
+        if wasProcessingDeleted {
+            processNextPendingTranscription()
+        }
     }
 
     func exportMeeting(_ meeting: Meeting, format: TranscriptExportFormat) {
@@ -698,5 +1045,142 @@ final class SoraViewModel: ObservableObject {
             let distB = min(abs(b.element.startTime - timestamp), abs(b.element.endTime - timestamp))
             return distA < distB
         }?.offset
+    }
+
+    nonisolated static func parseSingleNoteLine(_ line: String) -> (TimeInterval, String)? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("["), let closeIdx = trimmed.firstIndex(of: "]") else { return nil }
+        let stampStr = String(trimmed[trimmed.index(after: trimmed.startIndex)..<closeIdx])
+        let parts = stampStr.split(separator: ":").compactMap { Int($0) }
+        let seconds: TimeInterval
+        if parts.count == 2 {
+            seconds = TimeInterval(parts[0] * 60 + parts[1])
+        } else if parts.count == 3 {
+            seconds = TimeInterval(parts[0] * 3600 + parts[1] * 60 + parts[2])
+        } else {
+            return nil
+        }
+        let remainder = trimmed[trimmed.index(after: closeIdx)...].trimmingCharacters(in: .whitespaces)
+        guard !remainder.isEmpty else { return nil }
+        return (seconds, remainder)
+    }
+
+    /// Parses all non-empty lines from `meeting.notes`, preserving both timestamped `[MM:SS]` notes and freeform lines.
+    nonisolated static func parsedNotes(for meeting: Meeting) -> [ParsedMeetingNote] {
+        let lines = meeting.notes.components(separatedBy: .newlines)
+        var results: [ParsedMeetingNote] = []
+        for (idx, raw) in lines.enumerated() {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if let (ts, text) = parseSingleNoteLine(trimmed) {
+                var quote: String?
+                var speakerName: String?
+                if let segIdx = closestSegmentIndex(in: meeting.segments, to: ts) {
+                    let seg = meeting.segments[segIdx]
+                    quote = seg.text
+                    speakerName = meeting.speaker(for: seg.speakerID).displayName
+                }
+                results.append(ParsedMeetingNote(
+                    id: "note-\(idx)-\(Int(ts))",
+                    timestamp: ts,
+                    text: text,
+                    speakerName: speakerName,
+                    matchingQuote: quote
+                ))
+            } else {
+                results.append(ParsedMeetingNote(
+                    id: "note-plain-\(idx)",
+                    timestamp: nil,
+                    text: trimmed,
+                    speakerName: nil,
+                    matchingQuote: nil
+                ))
+            }
+        }
+        return results
+    }
+
+    /// Resolves bookmarks & live recording markers into a single deduplicated list.
+    /// Live markers attach to their utterance without producing a second pin at the utterance start,
+    /// while preserving the exact pressed timestamp for playback and export.
+    nonisolated static func resolvedBookmarks(for meeting: Meeting) -> [ResolvedBookmark] {
+        if meeting.segments.isEmpty {
+            let sorted = meeting.recordingMarkers.sorted()
+            var deduped: [TimeInterval] = []
+            for t in sorted {
+                if let last = deduped.last, abs(t - last) < 0.5 { continue }
+                deduped.append(t)
+            }
+            return deduped.enumerated().map { idx, stamp in
+                ResolvedBookmark(
+                    id: "marker-\(idx)-\(Int(stamp * 10))",
+                    timestamp: stamp,
+                    segmentID: nil,
+                    speakerName: nil,
+                    excerpt: nil
+                )
+            }
+        }
+
+        var markersBySegmentIndex: [Int: [TimeInterval]] = [:]
+        for marker in meeting.recordingMarkers.sorted() {
+            if let segIdx = closestSegmentIndex(in: meeting.segments, to: marker) {
+                if let last = markersBySegmentIndex[segIdx]?.last, abs(marker - last) < 0.5 {
+                    continue
+                }
+                markersBySegmentIndex[segIdx, default: []].append(marker)
+            }
+        }
+
+        var entries: [ResolvedBookmark] = []
+        for (idx, seg) in meeting.segments.enumerated() where seg.isBookmarked {
+            let speakerName = meeting.speaker(for: seg.speakerID).displayName
+            if let attachedMarkers = markersBySegmentIndex[idx], !attachedMarkers.isEmpty {
+                for (mIdx, markerTime) in attachedMarkers.enumerated() {
+                    entries.append(ResolvedBookmark(
+                        id: "seg-\(seg.id.uuidString)-m\(mIdx)",
+                        timestamp: markerTime,
+                        segmentID: seg.id,
+                        speakerName: speakerName,
+                        excerpt: seg.text
+                    ))
+                }
+            } else {
+                entries.append(ResolvedBookmark(
+                    id: "seg-\(seg.id.uuidString)",
+                    timestamp: seg.startTime,
+                    segmentID: seg.id,
+                    speakerName: speakerName,
+                    excerpt: seg.text
+                ))
+            }
+        }
+
+        return entries.sorted { lhs, rhs in
+            if lhs.timestamp != rhs.timestamp { return lhs.timestamp < rhs.timestamp }
+            return lhs.id < rhs.id
+        }
+    }
+
+    /// Merges live recording notes and recording bookmarks in reverse chronological order (newest first).
+    nonisolated static func liveTimelineEntries(notesDraft: String, recordingMarkers: [TimeInterval]) -> [LiveTimelineEntry] {
+        var items: [LiveTimelineEntry] = []
+        let lines = notesDraft.components(separatedBy: .newlines)
+        for (idx, raw) in lines.enumerated() {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if let (ts, text) = parseSingleNoteLine(trimmed) {
+                items.append(LiveTimelineEntry(id: "live-note-\(idx)-\(Int(ts))", timestamp: ts, text: text))
+            } else {
+                items.append(LiveTimelineEntry(id: "live-plain-\(idx)", timestamp: 0, text: trimmed))
+            }
+        }
+        for (idx, stamp) in recordingMarkers.enumerated() {
+            items.append(LiveTimelineEntry(id: "live-mark-\(idx)-\(Int(stamp * 10))", timestamp: stamp, text: nil))
+        }
+        return items.sorted { lhs, rhs in
+            if lhs.timestamp != rhs.timestamp { return lhs.timestamp > rhs.timestamp }
+            return lhs.id > rhs.id
+        }
     }
 }

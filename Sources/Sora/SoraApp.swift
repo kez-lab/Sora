@@ -12,6 +12,13 @@ struct SoraApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1160, height: 760)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("설정...") {
+                    viewModel.showSettings = true
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+            }
+
             CommandGroup(after: .newItem) {
                 Button(viewModel.recorder.isRecording ? "녹음 종료 및 전사" : "새 회의 녹음") {
                     if viewModel.recorder.isRecording {
@@ -22,16 +29,34 @@ struct SoraApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command])
 
-                Button("녹음 중 중요 시점 북마크") {
-                    viewModel.addRecordingBookmark()
+                Button(viewModel.recorder.isRecording ? "녹음 중 중요 시점 표시" : "현재 발화 표시") {
+                    if viewModel.recorder.isRecording {
+                        viewModel.addRecordingBookmark()
+                    } else if let meeting = viewModel.selectedMeeting {
+                        viewModel.toggleBookmarkAtCurrentTime(for: meeting)
+                    }
                 }
                 .keyboardShortcut("m", modifiers: [.command])
-                .disabled(!viewModel.recorder.isRecording)
+                .disabled(!viewModel.recorder.isRecording && viewModel.selectedMeeting == nil)
+
+                Button("현재 시각에 메모 쓰기") {
+                    viewModel.requestNoteComposerFocus()
+                }
+                .keyboardShortcut("j", modifiers: [.command])
+                .disabled(viewModel.selectedMeeting == nil)
 
                 Button("오디오 파일 불러오기...") {
                     viewModel.importAudioFile()
                 }
                 .keyboardShortcut("i", modifiers: [.command])
+
+                Divider()
+
+                Button("회의 제목 변경") {
+                    viewModel.requestTitleRename()
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(viewModel.selectedMeeting == nil || viewModel.recorder.isRecording)
             }
 
             CommandGroup(after: .textEditing) {
@@ -68,9 +93,35 @@ struct SoraApp: App {
                 }
                 .keyboardShortcut(.downArrow, modifiers: [.option])
                 .disabled(viewModel.selectedMeeting == nil)
+
+                Divider()
+
+                Button(viewModel.followPlayback ? "재생 위치 따라가기 끄기" : "재생 위치 따라가기 켜기") {
+                    viewModel.followPlayback.toggle()
+                }
+                .keyboardShortcut("l", modifiers: [.command])
+                .disabled(viewModel.selectedMeeting == nil)
             }
 
             CommandMenu("보기") {
+                Button(viewModel.hideSpeakerLabels ? "화자 구분 표시" : "화자 구분 없이 보기") {
+                    viewModel.toggleHideSpeakerLabels()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+
+                Button(viewModel.isCalendarVisible ? "캘린더 숨기기" : "날짜별 캘린더 보기") {
+                    viewModel.isCalendarVisible.toggle()
+                }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+
+                Button(viewModel.isInspectorVisible ? "표시와 메모 패널 닫기" : "표시와 메모 패널 열기") {
+                    viewModel.toggleInspector()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(viewModel.selectedMeeting == nil)
+
+                Divider()
+
                 Button("글자 크게") {
                     viewModel.adjustFontScale(delta: 0.08)
                 }

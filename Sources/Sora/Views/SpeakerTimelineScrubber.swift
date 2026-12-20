@@ -1,15 +1,16 @@
 import SwiftUI
 import SoraCore
 
-/// Modern Type A calibrated playback scrubber (waveform-free).
-/// Combines a sleek vermilion progress rail, interactive bookmark pins above the track,
-/// precision time ruler ticks below, and a floating obsidian hover tooltip.
+/// Option A bottom-deck acoustic waveform scrubber.
+/// Renders played/unplayed symmetric bars (cobalt blue vs slate), a crisp vertical playhead line,
+/// deduplicated bookmark pins above the waveform, and a dark hover timestamp tooltip.
 struct SpeakerTimelineScrubber: View {
     let duration: TimeInterval
     let currentTime: TimeInterval
     let segments: [TranscriptSegment]
     let speakers: [SpeakerProfile]
-    var recordingMarkers: [TimeInterval] = []
+    var bookmarks: [ResolvedBookmark] = []
+    var waveformPeaks: [Float] = []
     let onSeek: (TimeInterval) -> Void
 
     @State private var hoverRatio: CGFloat?
@@ -19,103 +20,84 @@ struct SpeakerTimelineScrubber: View {
         Dictionary(uniqueKeysWithValues: speakers.map { ($0.id, $0) })
     }
 
-    private var bookmarkTimestamps: [TimeInterval] {
-        let segStamps = segments.filter(\.isBookmarked).map(\.startTime)
-        let combined = (segStamps + recordingMarkers).sorted()
-        // Deduplicate within 1.0s
-        var unique: [TimeInterval] = []
-        for t in combined {
-            if let last = unique.last, abs(t - last) < 1.0 { continue }
-            unique.append(t)
-        }
-        return unique
-    }
-
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
             let safeDuration = max(0.1, duration)
             let progressRatio = CGFloat(min(1, max(0, currentTime / safeDuration)))
-            let isInteractive = isDragging || hoverRatio != nil
-            let majorStep = rulerStep(for: safeDuration, availableWidth: width)
 
             ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    // 1. Bookmark pins lane
+                VStack(spacing: 2) {
+                    // 1. Bookmark pins lane (deduplicated via ResolvedBookmark)
                     ZStack(alignment: .leading) {
-                        Color.clear.frame(height: 16)
-                        ForEach(Array(bookmarkTimestamps.enumerated()), id: \.offset) { _, stamp in
-                            let ratio = CGFloat(min(1, max(0, stamp / safeDuration)))
+                        Color.clear.frame(height: 14)
+                        ForEach(bookmarks) { item in
+                            let ratio = CGFloat(min(1, max(0, item.timestamp / safeDuration)))
                             let pinX = min(max(8, ratio * width), width - 8)
                             Button {
-                                onSeek(stamp)
+                                onSeek(item.timestamp)
                             } label: {
                                 Image(systemName: "bookmark.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(abs(currentTime - stamp) < 1.5 ? SoraTheme.accent : SoraTheme.inkPrimary)
-                                    .frame(width: 18, height: 16)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(SoraTheme.accent)
+                                    .frame(width: 20, height: 14)
                             }
                             .buttonStyle(.plain)
-                            .position(x: pinX, y: 8)
-                            .help("표시 시점으로 이동 (\(TimeFormatter.mmss(stamp)))")
+                            .position(x: pinX, y: 7)
+                            .help("\(TimeFormatter.mmss(item.timestamp)) 표시로 이동")
+                            .accessibilityLabel("\(TimeFormatter.mmss(item.timestamp)) 표시로 이동")
                         }
                     }
-                    .frame(height: 16)
+                    .frame(height: 14)
 
-                    // 2. Modern sleek progress rail + diamond/circle playhead (zero waveform)
+                    // 2. Option A symmetric waveform bars + cobalt vertical seekline
                     Canvas { context, size in
-                        let trackHeight: CGFloat = isInteractive ? 6.0 : 4.5
-                        let trackY = (size.height - trackHeight) / 2
-                        let trackRect = CGRect(x: 0, y: trackY, width: size.width, height: trackHeight)
-                        let trackPath = Path(roundedRect: trackRect, cornerRadius: trackHeight / 2)
+                        let barWidth: CGFloat = 2.0
+                        let barGap: CGFloat = 2.0
+                        let stride = barWidth + barGap
+                        let barCount = max(12, Int(floor((size.width + barGap) / stride)))
+                        let totalWidth = CGFloat(barCount) * stride - barGap
+                        let originX = (size.width - totalWidth) / 2
+                        let centerY = size.height / 2
+                        let maxBarHeight = max(8, size.height - 6)
+                        let playheadX = progressRatio * size.width
 
-                        // Base rail
-                        context.fill(trackPath, with: .color(SoraTheme.lowline))
+                        let bars = sampledBars(count: barCount, safeDuration: safeDuration)
 
-                        // Subtle speech presence regions along rail (isolated in drawLayer so clip never leaks)
-                        if !segments.isEmpty {
-                            context.drawLayer { layer in
-                                layer.clip(to: trackPath)
-                                for seg in segments {
-                                    let startX = CGFloat(max(0, seg.startTime / safeDuration)) * size.width
-                                    let endX = CGFloat(min(1, max(seg.endTime, seg.startTime + 0.25) / safeDuration)) * size.width
-                                    let segRect = CGRect(x: startX, y: trackY, width: max(2, endX - startX), height: trackHeight)
-                                    layer.fill(Path(segRect), with: .color(SoraTheme.hairline))
-                                }
-                            }
-                        }
-
-                        // Signature vermilion played fill
-                        let fillWidth = max(progressRatio > 0 ? trackHeight : 0, size.width * progressRatio)
-                        if fillWidth > 0 {
-                            let fillRect = CGRect(x: 0, y: trackY, width: fillWidth, height: trackHeight)
+                        for idx in 0..<barCount {
+                            let x = originX + CGFloat(idx) * stride
+                            let amp = CGFloat(bars[idx])
+                            let barH = max(2.5, amp * maxBarHeight)
+                            let rect = CGRect(
+                                x: x,
+                                y: centerY - barH / 2,
+                                width: barWidth,
+                                height: barH
+                            )
+                            let isPlayed = (x + barWidth / 2) <= playheadX
+                            let color = isPlayed ? SoraTheme.accent : SoraTheme.waveformMuted.opacity(0.88)
                             context.fill(
-                                Path(roundedRect: fillRect, cornerRadius: trackHeight / 2),
-                                with: .color(SoraTheme.accent)
+                                Path(roundedRect: rect, cornerRadius: barWidth / 2),
+                                with: .color(color)
                             )
                         }
 
-                        // Hover preview hairline
+                        // Subtle hover preview line
                         if let hoverRatio {
-                            let hx = hoverRatio * size.width
-                            let hoverRect = CGRect(x: hx - 0.75, y: 2, width: 1.5, height: size.height - 4)
+                            let hx = min(size.width - 1, max(1, hoverRatio * size.width))
+                            let hoverRect = CGRect(x: hx - 0.5, y: 2, width: 1, height: size.height - 4)
                             context.fill(Path(hoverRect), with: .color(SoraTheme.inkTertiary.opacity(0.45)))
                         }
 
-                        // Tactile circular playhead thumb
-                        let thumbSize: CGFloat = isInteractive ? 13.0 : 10.5
-                        let px = min(size.width - thumbSize / 2, max(thumbSize / 2, progressRatio * size.width))
-                        let thumbRect = CGRect(
-                            x: px - thumbSize / 2,
-                            y: (size.height - thumbSize) / 2,
-                            width: thumbSize,
-                            height: thumbSize
+                        // Crisp 2pt vertical cobalt playhead line (seekline)
+                        let px = min(size.width - 1, max(1, playheadX))
+                        let lineRect = CGRect(x: px - 1, y: 0, width: 2, height: size.height)
+                        context.fill(
+                            Path(roundedRect: lineRect, cornerRadius: 1),
+                            with: .color(SoraTheme.accent)
                         )
-                        context.fill(Path(ellipseIn: thumbRect), with: .color(SoraTheme.accent))
-                        let innerRect = thumbRect.insetBy(dx: 2.5, dy: 2.5)
-                        context.fill(Path(ellipseIn: innerRect), with: .color(SoraTheme.canvas))
                     }
-                    .frame(height: 18)
+                    .frame(height: 40)
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
@@ -141,13 +123,10 @@ struct SpeakerTimelineScrubber: View {
                             }
                         }
                     }
-
-                    // 3. Calibrated Precision Time Ruler
-                    rulerView(width: width, safeDuration: safeDuration, majorStep: majorStep)
-                        .frame(height: 22)
+                    .accessibilityLabel("재생 위치")
                 }
 
-                // Floating Hover Tooltip
+                // Floating dark hover tooltip
                 if let hoverRatio {
                     let hoverTime = TimeInterval(hoverRatio) * safeDuration
                     let hoveredSpeaker = speakerAt(time: hoverTime)
@@ -159,21 +138,24 @@ struct SpeakerTimelineScrubber: View {
                                 .fill(SoraTheme.speakerColor(index: spk.colorIndex))
                                 .frame(width: 6, height: 6)
                             Text(spk.displayName)
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
                         }
                         Text(TimeFormatter.mmss(hoverTime))
-                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .monospacedDigit()
-                            .foregroundStyle(.white.opacity(0.82))
+                            .foregroundStyle(.white.opacity(0.88))
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(SoraTheme.darkPillSurface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(SoraTheme.darkPillBorder, lineWidth: 0.75))
+                    .background(SoraTheme.darkPillSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(SoraTheme.darkPillBorder, lineWidth: 0.75)
+                    )
                     .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                    .position(x: tooltipX, y: -4)
+                    .position(x: tooltipX, y: -6)
                     .allowsHitTesting(false)
                 }
             }
@@ -181,51 +163,36 @@ struct SpeakerTimelineScrubber: View {
         .frame(height: 56)
     }
 
-    @ViewBuilder
-    private func rulerView(width: CGFloat, safeDuration: TimeInterval, majorStep: TimeInterval) -> some View {
-        let minorStep = majorStep / 2.0
-        let tickCount = Int(floor(safeDuration / max(1, minorStep)))
-
-        ZStack(alignment: .topLeading) {
-            Canvas { context, size in
-                for i in 0...tickCount {
-                    let t = TimeInterval(i) * minorStep
-                    guard t <= safeDuration + 0.01 else { break }
-                    let x = CGFloat(min(1, t / safeDuration)) * size.width
-                    let isMajor = (i % 2 == 0)
-                    let h: CGFloat = isMajor ? 5.5 : 3.5
-                    let rect = CGRect(x: max(0, min(size.width - 1, x)), y: 2, width: 1, height: h)
-                    context.fill(Path(rect), with: .color(isMajor ? SoraTheme.inkTertiary.opacity(0.65) : SoraTheme.hairline))
-                }
-            }
-
-            let majorCount = Int(floor(safeDuration / max(1, majorStep)))
-            ForEach(0...majorCount, id: \.self) { idx in
-                let t = TimeInterval(idx) * majorStep
-                let ratio = CGFloat(min(1, t / safeDuration))
-                let rawX = ratio * width
-                // Skip last label if too close to right edge overlap
-                if idx == 0 || (width - rawX) > 26 {
-                    Text(TimeFormatter.mmss(t))
-                        .font(.system(size: 10.5, weight: .regular))
-                        .monospacedDigit()
-                        .foregroundStyle(SoraTheme.inkSecondary)
-                        .fixedSize()
-                        .position(x: idx == 0 ? 16 : rawX, y: 15)
-                }
+    private func sampledBars(count: Int, safeDuration: TimeInterval) -> [Float] {
+        if !waveformPeaks.isEmpty {
+            return (0..<count).map { idx in
+                let src = Double(idx) / Double(max(1, count - 1)) * Double(waveformPeaks.count - 1)
+                let lo = Int(floor(src))
+                let hi = min(waveformPeaks.count - 1, lo + 1)
+                let frac = Float(src - Double(lo))
+                let val = waveformPeaks[lo] * (1 - frac) + waveformPeaks[hi] * frac
+                return max(0.08, min(1.0, val))
             }
         }
-    }
 
-    private func rulerStep(for duration: TimeInterval, availableWidth: CGFloat) -> TimeInterval {
-        let maxLabels = max(2, Int(availableWidth / 96))
-        let candidates: [TimeInterval] = [2, 5, 10, 15, 30, 60, 120, 300, 600, 1200]
-        for step in candidates {
-            if duration / step <= Double(maxLabels) {
-                return step
+        // Deterministic speech-derived envelope fallback when audio file is silent or unavailable.
+        return (0..<count).map { idx in
+            let t = (Double(idx) + 0.5) / Double(max(1, count)) * safeDuration
+            let activeSeg = segments.first(where: { t >= $0.startTime && t <= max($0.endTime, $0.startTime + 0.35) })
+            if let seg = activeSeg {
+                let segDur = max(0.4, seg.endTime - seg.startTime)
+                let local = (t - seg.startTime) / segDur
+                let edgeFade = sin(min(1, max(0, local)) * .pi)
+                let wave1 = abs(sin(Double(idx) * 0.78 + seg.startTime * 0.41))
+                let wave2 = abs(cos(Double(idx) * 1.43 + seg.endTime * 0.27))
+                let energy = 0.24 + (0.48 * wave1 + 0.28 * wave2) * (0.45 + 0.55 * edgeFade)
+                return Float(min(0.96, max(0.18, energy)))
+            } else {
+                // Quiet breath / pause between utterances
+                let quiet = 0.08 + 0.04 * abs(sin(Double(idx) * 0.9))
+                return Float(quiet)
             }
         }
-        return 1800
     }
 
     private func speakerAt(time: TimeInterval) -> SpeakerProfile? {

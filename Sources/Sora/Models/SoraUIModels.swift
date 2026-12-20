@@ -34,8 +34,34 @@ enum SidebarMeetingFilter: String, CaseIterable, Identifiable, Sendable {
     var label: String {
         switch self {
         case .all: return "전체"
-        case .pinned: return "고정됨"
-        case .bookmarked: return "하이라이트"
+        case .pinned: return "고정"
+        case .bookmarked: return "표시됨"
         }
     }
+}
+
+/// A note line parsed from `Meeting.notes` (either timestamped `[MM:SS]` or freeform text).
+struct ParsedMeetingNote: Identifiable, Hashable, Sendable {
+    let id: String
+    let timestamp: TimeInterval?
+    let text: String
+    let speakerName: String?
+    let matchingQuote: String?
+}
+
+/// A unified bookmark pin/entry connecting a bookmarked utterance and/or live recording marker
+/// without creating duplicate pins when a recording marker falls inside a bookmarked utterance.
+struct ResolvedBookmark: Identifiable, Hashable, Sendable {
+    let id: String
+    let timestamp: TimeInterval
+    let segmentID: UUID?
+    let speakerName: String?
+    let excerpt: String?
+}
+
+/// A single entry in the live recording notes & markers timeline.
+struct LiveTimelineEntry: Identifiable, Hashable, Sendable {
+    let id: String
+    let timestamp: TimeInterval
+    let text: String?
 }

@@ -9,7 +9,7 @@ final class AudioRecorder: ObservableObject {
     @Published private(set) var isPaused = false
     @Published private(set) var elapsedTime: TimeInterval = 0
     @Published private(set) var currentLevel: Float = 0
-    @Published private(set) var waveformSamples: [Float] = Array(repeating: 0.06, count: 48)
+    @Published private(set) var waveformSamples: [Float] = Array(repeating: 0.06, count: 64)
     @Published private(set) var permissionDenied = false
     @Published private(set) var permissionAuthorized = false
     @Published private(set) var lastError: String?
@@ -77,7 +77,7 @@ final class AudioRecorder: ObservableObject {
 
         self.elapsedTime = 0
         self.currentLevel = 0
-        self.waveformSamples = Array(repeating: 0.06, count: 48)
+        self.waveformSamples = Array(repeating: 0.06, count: 64)
 
         try await captureService.startCapture(to: destinationURL, configuration: config) { [weak self] event in
             Task { @MainActor [weak self] in
