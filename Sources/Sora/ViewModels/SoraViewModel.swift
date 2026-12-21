@@ -13,6 +13,8 @@ final class SoraViewModel: ObservableObject {
     @Published var searchQuery: String = ""
     @Published var sidebarFilter: SidebarMeetingFilter = .all
     @Published var isCalendarVisible: Bool = false
+    @Published var isArchivePresented: Bool = false
+    @Published var archiveViewMode: SoraArchiveViewMode = .list
     @Published var selectedCalendarDate: Date? = nil
     @Published var selectedSpeakerFilterID: String?
     @Published var showBookmarkedOnly: Bool = false
@@ -37,6 +39,7 @@ final class SoraViewModel: ObservableObject {
     @Published var noteDraftTimestamp: TimeInterval?
     @Published var focusNoteComposerRequestID: Int = 0
     @Published var renameTitleRequestID: Int = 0
+    @Published var editingDateMeetingID: UUID? = nil
     @Published var transcriptFontScale: Double = 1.0 {
         didSet {
             UserDefaults.standard.set(transcriptFontScale, forKey: "sora.transcriptFontScale")
@@ -176,26 +179,58 @@ final class SoraViewModel: ObservableObject {
         }
 
         var pinned: [Meeting] = []
-        var today: [Meeting] = []
-        var earlier: [Meeting] = []
+        var byDay: [Date: [Meeting]] = [:]
 
         for meeting in filteredMeetings {
             if meeting.isPinned && sidebarFilter == .all {
                 pinned.append(meeting)
                 continue
             }
-            if calendar.isDateInToday(meeting.createdAt) {
-                today.append(meeting)
-            } else {
-                earlier.append(meeting)
-            }
+            let day = calendar.startOfDay(for: meeting.createdAt)
+            byDay[day, default: []].append(meeting)
         }
 
         var groups: [(String, [Meeting])] = []
-        if !pinned.isEmpty { groups.append(("고정됨", pinned)) }
-        if !today.isEmpty { groups.append(("오늘", today)) }
-        if !earlier.isEmpty { groups.append(("이전 녹음", earlier)) }
+        if !pinned.isEmpty {
+            groups.append(("고정됨", pinned))
+        }
+        for day in byDay.keys.sorted(by: >) {
+            if let items = byDay[day], !items.isEmpty {
+                let sortedItems = items.sorted { $0.createdAt > $1.createdAt }
+                groups.append((Self.dateCategoryTitle(for: day, calendar: calendar), sortedItems))
+            }
+        }
         return groups
+    }
+
+    /// Date-categorized list of all filtered meetings (including pinned items on their actual dates)
+    /// for the dedicated Meetings Archive overview.
+    var archiveGroupedMeetings: [(day: Date, title: String, items: [Meeting])] {
+        let calendar = Calendar.current
+        var byDay: [Date: [Meeting]] = [:]
+        for meeting in filteredMeetings {
+            let day = calendar.startOfDay(for: meeting.createdAt)
+            byDay[day, default: []].append(meeting)
+        }
+        return byDay.keys.sorted(by: >).compactMap { day in
+            guard let items = byDay[day], !items.isEmpty else { return nil }
+            let sortedItems = items.sorted { $0.createdAt > $1.createdAt }
+            return (day: day, title: Self.dateCategoryTitle(for: day, calendar: calendar), items: sortedItems)
+        }
+    }
+
+    static func dateCategoryTitle(for date: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) {
+            return "오늘"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "어제"
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+        f.dateFormat = sameYear ? "M월 d일 (E)" : "yyyy년 M월 d일 (E)"
+        return f.string(from: date)
     }
 
     func toggleCalendarDate(_ date: Date, calendar: Calendar = .current) {
@@ -222,6 +257,62 @@ final class SoraViewModel: ObservableObject {
             counts[day, default: 0] += 1
         }
         return counts
+    }
+
+    func meetingsByDay(calendar: Calendar = .current) -> [Date: [Meeting]] {
+        var grouped: [Date: [Meeting]] = [:]
+        for meeting in meetings {
+            let day = calendar.startOfDay(for: meeting.createdAt)
+            grouped[day, default: []].append(meeting)
+        }
+        for key in grouped.keys {
+            grouped[key]?.sort { $0.createdAt < $1.createdAt }
+        }
+        return grouped
+    }
+
+    func monthsWithMeetings(calendar: Calendar = .current) -> [(monthStart: Date, count: Int)] {
+        var counts: [Date: Int] = [:]
+        for meeting in meetings {
+            let comps = calendar.dateComponents([.year, .month], from: meeting.createdAt)
+            if let start = calendar.date(from: comps) {
+                counts[start, default: 0] += 1
+            }
+        }
+        return counts
+            .map { (monthStart: $0.key, count: $0.value) }
+            .sorted { $0.monthStart > $1.monthStart }
+    }
+
+    func meetings(inMonth month: Date, calendar: Calendar = .current) -> [Meeting] {
+        meetings
+            .filter { calendar.isDate($0.createdAt, equalTo: month, toGranularity: .month) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    func openArchive(mode: SoraArchiveViewMode) {
+        archiveViewMode = mode
+        isArchivePresented = true
+    }
+
+    func toggleArchive(mode: SoraArchiveViewMode) {
+        if isArchivePresented && archiveViewMode == mode {
+            isArchivePresented = false
+        } else {
+            archiveViewMode = mode
+            isArchivePresented = true
+        }
+    }
+
+    func openMeetingFromCalendar(_ meetingID: UUID) {
+        selectMeeting(meetingID)
+        isArchivePresented = false
+    }
+
+    func requestDateEdit(for meetingID: UUID? = nil) {
+        let targetID = meetingID ?? selectedMeetingID
+        guard let targetID, meetings.contains(where: { $0.id == targetID }) else { return }
+        editingDateMeetingID = targetID
     }
 
     static func calendarSectionTitle(for date: Date, calendar: Calendar = .current) -> String {

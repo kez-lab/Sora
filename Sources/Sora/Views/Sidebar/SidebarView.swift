@@ -137,6 +137,58 @@ struct SidebarView: View {
             .padding(2.5)
             .background(SoraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
+            // Quick navigation strip to open the full Archive List or Monthly Calendar hub
+            HStack(spacing: 6) {
+                let archiveListActive = viewModel.isArchivePresented && viewModel.archiveViewMode == .list
+                let archiveCalActive = viewModel.isArchivePresented && viewModel.archiveViewMode == .calendar
+
+                Button {
+                    viewModel.toggleArchive(mode: .list)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "tray.full")
+                            .font(.system(size: 11.5, weight: archiveListActive ? .semibold : .medium))
+                        Text("전체 기록")
+                            .font(.system(size: 12, weight: archiveListActive ? .semibold : .medium))
+                        Spacer(minLength: 2)
+                        Text("\(viewModel.meetings.count)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(archiveListActive ? SoraTheme.accent : SoraTheme.inkTertiary)
+                    }
+                    .foregroundStyle(archiveListActive ? SoraTheme.accent : SoraTheme.inkBody)
+                    .padding(.horizontal, 9)
+                    .frame(height: 28)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        archiveListActive ? SoraTheme.accentSoft : SoraTheme.subtleSurface.opacity(0.72),
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("날짜별 전체 회의 기록 모아보기 (⇧⌘A)")
+
+                Button {
+                    viewModel.toggleArchive(mode: .calendar)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 11.5, weight: archiveCalActive ? .semibold : .medium))
+                        Text("캘린더")
+                            .font(.system(size: 12, weight: archiveCalActive ? .semibold : .medium))
+                    }
+                    .foregroundStyle(archiveCalActive ? SoraTheme.accent : SoraTheme.inkBody)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(
+                        archiveCalActive ? SoraTheme.accentSoft : SoraTheme.subtleSurface.opacity(0.72),
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("월간 캘린더 크게 보기 (⇧⌘C)")
+            }
+
             if viewModel.isCalendarVisible {
                 SoraSidebarCalendarView(viewModel: viewModel)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -223,11 +275,15 @@ struct SidebarView: View {
                                     isRecording: viewModel.activeRecordingMeetingID == meeting.id
                                 )
                                 .onTapGesture {
-                                    viewModel.selectMeeting(meeting.id)
+                                    viewModel.openMeetingFromCalendar(meeting.id)
                                 }
                                 .contextMenu {
                                     Button("제목 변경...") {
+                                        viewModel.isArchivePresented = false
                                         viewModel.requestTitleRename(for: meeting.id)
+                                    }
+                                    Button("날짜 변경...") {
+                                        viewModel.requestDateEdit(for: meeting.id)
                                     }
                                     Button(meeting.isPinned ? "상단 고정 해제" : "상단에 고정") {
                                         viewModel.togglePinMeeting(meeting.id)

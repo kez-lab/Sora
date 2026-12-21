@@ -255,6 +255,57 @@ final class SoraAppTests: XCTestCase {
     }
 
     @MainActor
+    func testUpdateMeetingDatePersistsResortsAndSyncsCalendar() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("SoraDateEdit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let repo = LocalMeetingRepository(baseDirectory: dir)
+        let vm = SoraViewModel(repository: repo, captureService: MockAudioCaptureService())
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let dec20 = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 14, minute: 0))!
+        let dec12 = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 10, minute: 0))!
+        let nov28 = cal.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 9, minute: 30))!
+
+        let mRecent = Meeting(title: "최근 회의", createdAt: dec20, duration: 60, audioFileName: "a.wav", status: .completed)
+        let mEarlier = Meeting(title: "이전 녹음", createdAt: dec12, duration: 60, audioFileName: "b.wav", status: .completed)
+        vm.meetings = [mRecent, mEarlier]
+        vm.selectedMeetingID = mRecent.id
+        vm.selectedCalendarDate = cal.startOfDay(for: dec20)
+
+        // Move recent meeting back to Nov 28 -> should re-sort behind dec12, persist, and keep calendar date synced
+        vm.updateMeetingDate(mRecent.id, to: nov28, calendar: cal)
+
+        XCTAssertEqual(vm.meetings.first?.id, mEarlier.id)
+        XCTAssertEqual(vm.meetings.last?.id, mRecent.id)
+        XCTAssertEqual(vm.meetings.last?.createdAt, nov28)
+        XCTAssertEqual(vm.selectedCalendarDate, cal.startOfDay(for: nov28))
+
+        // Verify persisted on disk
+        let reloaded = repo.loadMeetings()
+        XCTAssertEqual(reloaded.first(where: { $0.id == mRecent.id })?.createdAt, nov28)
+
+        // Verify calendar grouping surfaces previous recordings across multiple months
+        let byDay = vm.meetingsByDay(calendar: cal)
+        XCTAssertEqual(byDay[cal.startOfDay(for: dec12)]?.map(\.title), ["이전 녹음"])
+        XCTAssertEqual(byDay[cal.startOfDay(for: nov28)]?.map(\.title), ["최근 회의"])
+
+        let months = vm.monthsWithMeetings(calendar: cal)
+        XCTAssertEqual(months.count, 2)
+        XCTAssertEqual(months[0].count, 1)
+        XCTAssertEqual(months[1].count, 1)
+
+        // Verify sidebar and archive group by explicit date categories (never a generic "이전 녹음" bucket)
+        vm.clearCalendarDate()
+        let sidebarGroupTitles = vm.groupedMeetings.map(\.title)
+        XCTAssertFalse(sidebarGroupTitles.contains("이전 녹음"))
+        XCTAssertEqual(sidebarGroupTitles.count, 2)
+        XCTAssertEqual(vm.archiveGroupedMeetings.count, 2)
+        XCTAssertEqual(vm.archiveGroupedMeetings[0].items.map(\.title), ["이전 녹음"])
+        XCTAssertEqual(vm.archiveGroupedMeetings[1].items.map(\.title), ["최근 회의"])
+    }
+
+    @MainActor
     func testWorkspaceSnapshots() async throws {
         guard let path = ProcessInfo.processInfo.environment["SORA_SNAPSHOTS"], !path.isEmpty else {
             throw XCTSkip("Set SORA_SNAPSHOTS to an output directory to render headless Sora workspace snapshots.")
@@ -352,7 +403,19 @@ final class SoraAppTests: XCTestCase {
         model.isCalendarVisible = false
         model.clearCalendarDate()
 
-        // 11. Settings sheet standalone render (540x556 light)
+        // 11. Full Archive List & Monthly Calendar views showing date-categorized meetings (1200x760)
+        model.openArchive(mode: .list)
+        try await render(model, name: "archive-list", output: output, width: 1200, height: 760, dark: false)
+        try await render(model, name: "archive-list-dark", output: output, width: 1200, height: 760, dark: true)
+
+        model.openArchive(mode: .calendar)
+        model.isCalendarVisible = true
+        try await render(model, name: "full-calendar", output: output, width: 1200, height: 760, dark: false)
+        try await render(model, name: "full-calendar-dark", output: output, width: 1200, height: 760, dark: true)
+        model.isArchivePresented = false
+        model.isCalendarVisible = false
+
+        // 12. Settings sheet standalone render (540x556 light)
         try await renderView(
             SoraSettingsSheet(viewModel: model, recorder: model.recorder),
             name: "settings",

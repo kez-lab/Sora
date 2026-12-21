@@ -1,7 +1,11 @@
 # Sora
 
+<p align="left">
+  <strong>English</strong> · <a href="README.ko.md">한국어</a> · <a href="https://kez-lab.github.io/Sora/">Website</a>
+</p>
+
 > **100% on-device macOS meeting recorder, transcriber, and speaker diarization app for Apple Silicon.**  
-> Apple Silicon(macOS 15+) 전용 **100% 온디바이스 회의 녹음 · 전사 · 화자 분리** 네이티브 SwiftUI 앱.
+> Zero cloud uploads. Hardware-split acceleration across Metal GPU (MLX) and Apple Neural Engine (CoreML).
 
 <p align="center">
   <picture>
@@ -11,111 +15,121 @@
   </picture>
 </p>
 
-## 주요 기능
+## Highlights
 
-- **100% 온디바이스 처리**: 오디오·전사문·메모를 외부 서버로 전송하지 않으며 모든 데이터는 로컬(`~/Library/Application Support/Sora`)에만 저장됩니다.
-- **하드웨어 분산 가속**:
-  - **STT (Metal GPU / MLX)**: `Cohere Transcribe 2` (`2B 8-bit` / `Nano 450M`)
-  - **화자 분리 (Apple Neural Engine / CoreML)**: `FluidAudio` (Pyannote CoreML)
-- **녹음 & 가져오기**:
-  - 실시간 파형 녹음, 메뉴바(`MenuBarExtra`) 제어, 플로팅 녹음 HUD(`⌥⌘F`), 녹음 중 북마크 마커(`⌘M`) 및 타임스탬프 메모
-  - **오디오 파일 드래그 앤 드롭** (`wav`, `m4a`, `mp3`, `aiff`, `caf`, `aac`, `flac`) 및 다중 파일 순차 전사 큐, Finder "다음으로 열기" 지원
-- **보관함 & 캘린더**:
-  - 전체 / 고정 / 표시됨 필터, 통합 검색, **사이드바 월간 캘린더(`⌥⌘C`)** 로 날짜별 회의 탐색
-- **전사문 검토 & 편집**:
-  - 파형 타임라인 스크러버 + 타임스탬프 싱크 재생(`1.0x` ~ `2.0x`), 자동 따라가기, 표시와 메모 인스펙터
-  - **회의 제목 인라인 변경(`⇧⌘R`)**, **화자 구분 없이 보기(`⇧⌘S`)**, 문서 내 검색(`⌘F`), 화자 이름·색상 편집 및 병합, 세그먼트 북마크
-  - `Markdown (.md)` · `SRT (.srt)` · `TXT (.txt)` 내보내기
-- **설정(`⌘,`) & 모델 캐시 관리**:
-  - 전사 모델·언어·화자 자동 분리·마이크 입력 장치·글자 크기·로컬 저장소 탐색기 연동
+- **100% On-Device Privacy**: Audio recordings, transcripts, and notes never leave your Mac. All files stay in `~/Library/Application Support/Sora`.
+- **Hardware-Split Apple Silicon Pipeline**:
+  - **Speech-to-Text (Metal GPU / MLX)**: `Cohere Transcribe 2` (`2B 8-bit` or `Nano 450M`)
+  - **Speaker Diarization (Apple Neural Engine / CoreML)**: `FluidAudio` (Pyannote CoreML)
+- **Capture & Import**:
+  - Live waveform recording, macOS menu bar controller (`MenuBarExtra`), draggable floating HUD (`⌥⌘F`), live bookmark markers (`⌘M`), and timestamped notes
+  - **Drag & Drop Audio Import** (`wav`, `m4a`, `mp3`, `aiff`, `caf`, `aac`, `flac`) with a sequential multi-file transcription queue and Finder "Open With" support
+- **Library, Date Archive, Calendar & Date Editing**:
+  - Sidebar grouped by each calendar date (`Today`, `Yesterday`, `Dec 20`, …), All / Pinned / Bookmarked filters, and unified full-text search
+  - Dedicated **Meetings Archive (`⇧⌘A`)** and **Full Monthly Calendar (`⇧⌘C`)** showing every recording directly on its date cell
+  - **Edit Meeting Date & Time (`⌥⌘D`)** inline from the meeting header, info popover, archive card, sidebar, or calendar context menu
+- **Focused Transcript Review & Export**:
+  - Acoustic waveform timeline scrubber with synced playback (`1.0x` to `2.0x`), auto-follow scroll, and a dedicated Bookmarks & Notes inspector
+  - Inline title editing (`⇧⌘R`), **Speakerless Reading Mode (`⇧⌘S`)**, in-document search (`⌘F`), speaker renaming/recoloring/merging, and segment bookmarks
+  - Export to `Markdown (.md)`, `SRT (.srt)`, or `TXT (.txt)`
+- **Settings (`⌘,`) & Model Cache Manager**:
+  - Switch models, language, automatic diarization, microphone input device, transcript font scale, and inspect/clear local model caches
 
 <details>
-<summary>캘린더 & 화자 없이 보기 미리보기</summary>
+<summary>Preview: Full Monthly Calendar & Speakerless Mode</summary>
+<p align="center">
+  <img alt="Sora full monthly calendar view" src="docs/images/sora-calendar-dark.png" width="100%" />
+</p>
 <p align="center">
   <img alt="Sora sidebar calendar and speakerless transcript view" src="docs/images/sora-calendar-speakerless.png" width="100%" />
 </p>
 </details>
 
-## 요구 사양
+## Requirements
 
-- **Apple Silicon Mac** (M1 이상)
-- **macOS 15.0 (Sequoia)** 이상
-- **Xcode 16.0+** (`.app` 번들 패키징 및 MLX Metal 셰이더 `mlx.metallib` 컴파일 시 필요)
-- 최초 전사 실행 시 Hugging Face에서 온디바이스 모델을 1회 다운로드합니다 (`Nano 450M` 약 620 MB / `2B 8-bit` 약 2.4 GB).
+- **Apple Silicon Mac** (M1 or later)
+- **macOS 15.0 (Sequoia)** or later
+- **Xcode 16.0+** (required for `xcodebuild` and compiling MLX Metal shaders `mlx.metallib`)
+- On first transcription, Sora downloads the selected on-device model once from Hugging Face (`Nano 450M` ~620 MB / `2B 8-bit` ~2.4 GB).
 
-## 빠른 시작 (빌드 및 실행)
+## Quick Start
 
-MLX Metal 셰이더(`default.metallib`)와 앱 아이콘(`AppIcon.icns`)을 포함한 Release `.app` 번들을 생성합니다.
+Build and launch the Release `.app` bundle (includes MLX Metal shaders and `AppIcon.icns`):
 
 ```bash
+git clone https://github.com/kez-lab/Sora.git
+cd Sora
 ./scripts/build_app.sh
 open dist/Sora.app
 ```
 
-> 로컬 빌드는 Ad-hoc 서명(`codesign --sign -`)으로 패키징되므로 첫 실행 시 마이크 접근 권한 허용이 필요합니다.
+> Local builds are ad-hoc signed (`codesign --sign -`). Grant microphone permission on first launch when prompted.
 
-## 테스트
+## Testing
 
-단위 테스트는 Mock 엔진을 사용하므로 모델 다운로드 없이 즉시 실행할 수 있습니다.
+Unit tests run against mock engines and require no model downloads:
 
 ```bash
 swift test
 ```
 
-라이트/다크 UI 스냅샷 PNG를 헤드리스로 렌더링해 확인하려면:
+To render headless Light & Dark SwiftUI UI snapshots for visual QA:
 
 ```bash
 SORA_SNAPSHOTS=/tmp/sora-snapshots swift test --filter testWorkspaceSnapshots
 ```
 
-## 프로젝트 구조
+## Project Structure
 
-`SoraCore`(프로토콜 기반 온디바이스 코어 라이브러리)와 `Sora`(macOS SwiftUI 앱) 두 개의 SwiftPM 타깃으로 분리되어 있습니다.
+Sora is split into two SwiftPM targets: `SoraCore` (protocol-driven core library) and `Sora` (native SwiftUI macOS app).
 
 ```text
 Sora/
 ├── Sources/
-│   ├── SoraCore/                 # 플랫폼 비의존 코어 라이브러리
-│   │   ├── Domain/               # Meeting, SpeakerProfile, TranscriptSegment, 모델/언어 열거형
-│   │   ├── Protocols/            # 녹음 · STT · 화자 분리 · 파이프라인 · 저장소 프로토콜
-│   │   ├── Engines/              # AVAudioEngine, Cohere MLX STT, FluidAudio CoreML Diarizer
+│   ├── SoraCore/                 # Platform-independent core library
+│   │   ├── Domain/               # Meeting, SpeakerProfile, TranscriptSegment, model/language enums
+│   │   ├── Protocols/            # Capture, STT, diarization, pipeline, repository protocols
+│   │   ├── Engines/              # AVAudioEngine, Cohere MLX STT, FluidAudio CoreML diarizer
 │   │   ├── Processing/           # TranscriptAligner, Markdown/SRT/TXT Exporter
 │   │   └── Storage/              # LocalMeetingRepository, ModelCacheService
-│   └── Sora/                     # 네이티브 macOS SwiftUI 앱
-│       ├── App/                  # @main 진입점 및 macOS 메뉴 단축키
-│       ├── Design/               # 라이트/다크 적응형 디자인 시스템 (SoraTheme)
-│       ├── Models/               # UI 전용 파생 모델
-│       ├── Services/             # AudioRecorder, AudioPlayer (파형 피크 추출)
+│   └── Sora/                     # Native macOS SwiftUI app
+│       ├── App/                  # @main entry point and macOS menu commands
+│       ├── Design/               # Adaptive Light/Dark design tokens (SoraTheme)
+│       ├── Models/               # UI-specific presentation models
+│       ├── Services/             # AudioRecorder, AudioPlayer (waveform peak extraction)
 │       ├── ViewModels/           # SoraViewModel (+Recording, +Import, +Transcription, +Editing)
 │       └── Views/
-│           ├── Main/             # NavigationSplitView 셸 & 드래그 앤 드롭 오버레이
-│           ├── Sidebar/          # 보관함 사이드바 & 월간 캘린더
-│           ├── Detail/           # 회의 상세 (+Transcript, +Inspector, +PlaybackDeck, +LiveAndStates)
-│           ├── Sheets/           # 설정, 모델 관리자, 단축키 안내
-│           ├── MenuBar/          # 메뉴바 컨트롤 & 플로팅 녹음 HUD
-│           └── Components/       # 파형 스크러버 & 실시간 파형 뷰
-├── Tests/SoraTests/              # SoraCoreTests, SoraAppTests (+ 헤드리스 스냅샷)
+│           ├── Main/             # NavigationSplitView shell & drag-and-drop overlay
+│           ├── Sidebar/          # Library sidebar & compact month calendar
+│           ├── Detail/           # Meeting detail (+Transcript, +Inspector, +PlaybackDeck, +LiveAndStates) & full calendar
+│           ├── Sheets/           # Settings, date editor, model manager, keyboard shortcuts
+│           ├── MenuBar/          # MenuBarExtra controls & floating HUD
+│           └── Components/       # Waveform timeline scrubber & live waveform view
+├── Tests/SoraTests/              # SoraCoreTests, SoraAppTests (+ headless UI snapshots)
 ├── scripts/                      # build_app.sh, generate_icon.swift
-└── docs/images/                  # README 스크린샷
+└── docs/                         # GitHub Pages website & screenshots
 ```
 
-## 주요 단축키
+## Keyboard Shortcuts
 
-| 단축키 | 동작 |
+| Shortcut | Action |
 | :--- | :--- |
-| `⌘R` | 녹음 시작 / 종료 |
-| `⌘O` | 오디오 파일 가져오기 |
-| `Space` | 재생 / 일시정지 |
-| `⌘M` | 현재 시점 북마크 마커 |
-| `⌘F` | 전사문 내 검색 |
-| `⇧⌘R` | 회의 제목 변경 |
-| `⇧⌘S` | 화자 구분 없이 보기 전환 |
-| `⌥⌘C` | 사이드바 캘린더 열기 / 닫기 |
-| `⌥⌘I` | 표시와 메모 인스펙터 열기 / 닫기 |
-| `⌘,` | 설정 열기 |
+| `⌘R` | Start / stop recording and transcribe |
+| `⌘I` | Import audio files |
+| `⌘M` | Add bookmark marker / toggle segment bookmark |
+| `⌘J` | Add timestamped note at current playback time |
+| `⌘F` | Search within current transcript |
+| `⇧⌘R` | Rename current meeting |
+| `⌥⌘D` | Change meeting date & time |
+| `⇧⌘S` | Toggle speakerless transcript mode |
+| `⌥⌘C` | Toggle sidebar calendar |
+| `⇧⌘A` | Toggle date-categorized meetings archive |
+| `⇧⌘C` | Toggle full monthly calendar view |
+| `⌥⌘I` | Toggle bookmarks & notes inspector |
+| `⌘,` | Open Settings |
 
-## 기여하기 & 라이선스
+## Contributing & License
 
-- 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고해 주세요.
-- 본 프로젝트는 [MIT License](LICENSE)로 배포됩니다.
-- 사용된 오픈소스 패키지 및 온디바이스 모델의 라이선스·출처 표기는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 확인해 주세요.
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and PR guidelines.
+- Licensed under the [MIT License](LICENSE).
+- See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party SDK and on-device model licenses and attributions.

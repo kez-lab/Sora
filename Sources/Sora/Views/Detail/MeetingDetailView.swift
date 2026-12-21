@@ -7,6 +7,8 @@ struct MeetingDetailView: View {
     @ObservedObject var player: AudioPlayer
 
     @State var showMeetingInfoPopover = false
+    @State var showDatePopover = false
+    @State var isHoveringDate = false
     @State var isEditingTitle = false
     @State var titleDraft = ""
     @State var isHoveringTitle = false
@@ -243,9 +245,45 @@ struct MeetingDetailView: View {
                         }
                     }
 
-                    // Metadata subtitle: 오늘 오후 2:30 · 01:21 · 화자 3명 (omit speaker count until transcription completes)
+                    // Metadata subtitle: clickable date/time · duration · speaker count
                     HStack(spacing: 7) {
-                        Text(headerDateText(meeting.createdAt))
+                        Button {
+                            showDatePopover.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(headerDateText(meeting.createdAt))
+                                Image(systemName: "calendar")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(isHoveringDate || showDatePopover ? SoraTheme.accent : SoraTheme.inkTertiary)
+                                    .opacity(isHoveringDate || showDatePopover ? 1 : 0.65)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                (isHoveringDate || showDatePopover) ? SoraTheme.subtleSurface : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: -4)
+                        .onHover { hovering in
+                            isHoveringDate = hovering
+                        }
+                        .help("클릭하여 회의 날짜 및 시간 변경 (⌥⌘D)")
+                        .popover(isPresented: $showDatePopover, arrowEdge: .bottom) {
+                            MeetingDatePickerContent(
+                                meetingTitle: meeting.title,
+                                initialDate: meeting.createdAt,
+                                onSave: { newDate in
+                                    viewModel.updateMeetingDate(meeting.id, to: newDate)
+                                    showDatePopover = false
+                                },
+                                onCancel: {
+                                    showDatePopover = false
+                                }
+                            )
+                        }
+
                         metaDot
                         Text(TimeFormatter.mmss(max(player.duration, meeting.duration)))
                             .monospacedDigit()
@@ -411,6 +449,18 @@ struct MeetingDetailView: View {
                     beginTitleEditing(for: meeting)
                 } label: {
                     Label("회의 제목 변경", systemImage: "pencil")
+                        .font(.system(size: 13))
+                        .foregroundStyle(SoraTheme.inkPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 5)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showMeetingInfoPopover = false
+                    viewModel.requestDateEdit(for: meeting.id)
+                } label: {
+                    Label("회의 날짜 변경...", systemImage: "calendar")
                         .font(.system(size: 13))
                         .foregroundStyle(SoraTheme.inkPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)

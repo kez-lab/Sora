@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Sora | On-device macOS meeting recorder for Apple Silicon</title>
+    <meta
+      name="description"
+      content="Record, transcribe, and separate speakers 100% on-device on Apple Silicon with Metal GPU (MLX) and Apple Neural Engine (CoreML)."
+    />
+    <meta property="og:title" content="Sora | On-device macOS meeting recorder" />
+    <meta
+      property="og:description"
+      content="100% on-device meeting recording, transcription, speaker diarization, and calendar archive for macOS Apple Silicon."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="images/sora-dark.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header" id="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="Sora home">
+          <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect width="24" height="24" rx="6" fill="#185BC5" />
+            <path
+              d="M12.5 5.25C8.5 5.25 5.75 8.1 5.75 11.95C5.75 15.85 8.85 18.75 12.8 18.75C15.95 18.75 18.25 16.65 18.25 13.7C18.25 11.1 16.35 9.25 13.85 9.25C11.8 9.25 10.35 10.65 10.35 12.5C10.35 13.95 11.4 15 12.75 15C13.8 15 14.6 14.25 14.6 13.3C14.6 12.65 14.1 12.15 13.45 12.15"
+              stroke="white"
+              stroke-width="1.85"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span class="brand-name">Sora</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Primary">
+          <a href="#workspace" data-i18n="nav_workspace">Workspace</a>
+          <a href="#architecture" data-i18n="nav_architecture">Architecture</a>
+          <a href="#capabilities" data-i18n="nav_capabilities">Capabilities</a>
+          <a href="#install" data-i18n="nav_install">Quick start</a>
+        </nav>
+
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang-btn="ko" aria-pressed="false">한국어</button>
+          </div>
+          <a
+            class="header-github"
+            href="https://github.com/kez-lab/Sora"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.16-.02-2.1-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.94 10.94 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="container hero-copy">
+          <h1 data-i18n="hero_title">Private meeting transcripts for Apple Silicon.</h1>
+          <p class="hero-sub" data-i18n="hero_sub">
+            Record, transcribe, and separate speakers completely offline with Metal GPU and Apple Neural Engine.
+          </p>
+          <div class="hero-cta-row">
+            <a
+              class="cta-primary"
+              href="https://github.com/kez-lab/Sora"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="hero_cta"
+            >
+              Get Sora on GitHub
+            </a>
+          </div>
+        </div>
+
+        <div class="container stage-wrap" id="workspace">
+          <div class="stage-tabs" role="tablist" aria-label="Sora workspace views">
+            <button
+              type="button"
+              role="tab"
+              id="tab-studio"
+              aria-selected="true"
+              tabindex="0"
+              data-stage-tab="studio"
+              data-i18n="tab_studio"
+            >
+              Transcript &amp; waveform
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-calendar"
+              aria-selected="false"
+              tabindex="-1"
+              data-stage-tab="calendar"
+              data-i18n="tab_calendar"
+            >
+              Monthly calendar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-archive"
+              aria-selected="false"
+              tabindex="-1"
+              data-stage-tab="archive"
+              data-i18n="tab_archive"
+            >
+              Date archive
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-light"
+              aria-selected="false"
+              tabindex="-1"
+              data-stage-tab="light"
+              data-i18n="tab_light"
+            >
+              Light studio
+            </button>
+          </div>
+
+          <div class="mac-window">
+            <div class="mac-chrome" aria-hidden="true">
+              <div class="traffic-lights">
+                <span class="dot dot-red"></span>
+                <span class="dot dot-yellow"></span>
+                <span class="dot dot-green"></span>
+              </div>
+              <span class="mac-title" id="stage-window-title">Sora · On-Device Meeting Studio</span>
+              <span class="mac-shortcut">macOS 15 · Apple Silicon</span>
+            </div>
+
+            <div class="stage-panels">
+              <div class="stage-panel" role="tabpanel" aria-labelledby="tab-studio" data-stage-panel="studio">
+                <div class="stage-panel-inner">
+                  <img
+                    src="images/sora-dark.png"
+                    alt="Sora dark workspace with synced waveform timeline, speaker diarization, and notes inspector"
+                    width="1440"
+                    height="900"
+                    fetchpriority="high"
+                  />
+                </div>
+              </div>
+
+              <div
+                class="stage-panel"
+                role="tabpanel"
+                aria-labelledby="tab-calendar"
+                data-stage-panel="calendar"
+                hidden
+              >
+                <div class="stage-panel-inner">
+                  <img
+                    src="images/sora-calendar-dark.png"
+                    alt="Sora full monthly calendar displaying every recorded meeting on its date cell"
+                    width="1200"
+                    height="760"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <div
+                class="stage-panel"
+                role="tabpanel"
+                aria-labelledby="tab-archive"
+                data-stage-panel="archive"
+                hidden
+              >
+                <div class="stage-panel-inner">
+                  <img
+                    src="images/sora-archive-dark.png"
+                    alt="Sora date-categorized meeting archive listing all recordings by day"
+                    width="1200"
+                    height="760"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <div
+                class="stage-panel"
+                role="tabpanel"
+                aria-labelledby="tab-light"
+                data-stage-panel="light"
+                hidden
+              >
+                <div class="stage-panel-inner">
+                  <img
+                    src="images/sora-light.png"
+                    alt="Sora light studio appearance with cobalt waveform and side-by-side notes"
+                    width="1160"
+                    height="760"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="architecture">
+        <div class="container arch-split">
+          <div class="arch-copy">
+            <h2 data-i18n="arch_title">Two Apple Silicon engines working in parallel</h2>
+            <p data-i18n="arch_body">
+              Sora splits heavy speech recognition and speaker separation across separate hardware blocks so long
+              meetings finish quickly without leaving your Mac.
+            </p>
+            <dl class="arch-facts">
+              <div>
+                <dt data-i18n="fact_stt_dt">Speech recognition</dt>
+                <dd data-i18n="fact_stt_dd">Cohere Transcribe 2 running on Metal GPU through MLX</dd>
+              </div>
+              <div>
+                <dt data-i18n="fact_diar_dt">Speaker diarization</dt>
+                <dd data-i18n="fact_diar_dd">FluidAudio Pyannote CoreML running on Apple Neural Engine</dd>
+              </div>
+              <div>
+                <dt data-i18n="fact_store_dt">Local storage</dt>
+                <dd data-i18n="fact_store_dd">Plain JSON transcripts and 16 kHz WAV audio in Application Support</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="pipeline-board" aria-label="On-device audio processing pipeline">
+            <div class="pipe-node">
+              <span class="pipe-label" data-i18n="pipe_input_label">Audio capture &amp; drop queue</span>
+              <span class="pipe-meta">AVAudioEngine · 16 kHz Mono WAV · Multi-file import</span>
+            </div>
+
+            <div class="pipe-connector" aria-hidden="true"></div>
+
+            <div class="pipe-split">
+              <div class="pipe-node pipe-accent">
+                <span class="pipe-label">Metal GPU · MLX</span>
+                <span class="pipe-meta" data-i18n="pipe_mlx_meta">Cohere Transcribe 2 (2B 8-bit / Nano 450M)</span>
+              </div>
+              <div class="pipe-node pipe-accent">
+                <span class="pipe-label">Neural Engine · CoreML</span>
+                <span class="pipe-meta" data-i18n="pipe_ane_meta">FluidAudio speaker segmentation &amp; embeddings</span>
+              </div>
+            </div>
+
+            <div class="pipe-connector" aria-hidden="true"></div>
+
+            <div class="pipe-node">
+              <span class="pipe-label" data-i18n="pipe_output_label">Aligned transcript &amp; local archive</span>
+              <span class="pipe-meta">TranscriptAligner · Markdown · SRT · TXT</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="capabilities">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="cap_title">Designed for how you actually review meetings</h2>
+            <p data-i18n="cap_sub">
+              Every control stays close to the audio timeline, from live capture to organizing weeks of recordings.
+            </p>
+          </div>
+
+          <div class="bento-grid">
+            <article class="bento-cell">
+              <h3 data-i18n="cap1_title">Calendar and date-categorized archive</h3>
+              <p data-i18n="cap1_body">
+                Browse recordings grouped by each calendar day or switch to the full monthly calendar to see every
+                session directly on its date. Change any meeting date and time inline whenever you import older audio.
+              </p>
+            </article>
+
+            <article class="bento-cell">
+              <h3 data-i18n="cap2_title">Drop multiple audio files anywhere</h3>
+              <p data-i18n="cap2_body">
+                Drag WAV, M4A, MP3, AIFF, CAF, AAC, or FLAC files onto the Sora window or open them from Finder. Files
+                queue and transcribe sequentially without interrupting playback.
+              </p>
+            </article>
+
+            <article class="bento-cell">
+              <h3 data-i18n="cap3_title">Clean reading with optional speaker labels</h3>
+              <p data-i18n="cap3_body">
+                Inspect utterances alongside acoustic waveform peaks, lock timestamped notes on your first keystroke,
+                rename meetings inline, or toggle speakerless reading mode with a single shortcut.
+              </p>
+            </article>
+
+            <article class="bento-cell">
+              <h3 data-i18n="cap4_title">Open source and built on clean Swift protocols</h3>
+              <p data-i18n="cap4_body">
+                SoraCore decouples capture, transcription, diarization, and storage behind Swift 6 protocols. Swap
+                engines, run mock-backed unit tests without downloading models, and export clean Markdown or SRT files.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <div class="container install-grid">
+          <div class="install-copy">
+            <h2 data-i18n="install_title">Build locally in under a minute</h2>
+            <p data-i18n="install_body">
+              Requires an Apple Silicon Mac running macOS 15 or later with Xcode 16+. The packaging script compiles MLX
+              Metal shaders and creates a standalone app bundle.
+            </p>
+            <div class="install-links">
+              <a
+                class="cta-primary"
+                href="https://github.com/kez-lab/Sora"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="install_cta"
+              >
+                View source on GitHub
+              </a>
+            </div>
+          </div>
+
+          <div class="terminal-box">
+            <div class="terminal-head">
+              <span class="terminal-title">zsh</span>
+              <button type="button" class="copy-btn" id="copy-cmd-btn" data-i18n="copy_btn">Copy</button>
+            </div>
+            <pre class="terminal-code"><code id="install-cmd">git clone https://github.com/kez-lab/Sora.git
+cd Sora
+./scripts/build_app.sh
+open dist/Sora.app</code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-left">
+          <span class="footer-brand">Sora</span>
+          <span class="footer-note" data-i18n="footer_note">MIT License · 100% on-device macOS app</span>
+        </div>
+
+        <div class="footer-links">
+          <a href="https://github.com/kez-lab/Sora/blob/main/README.md" target="_blank" rel="noopener noreferrer">
+            README (EN)
+          </a>
+          <a href="https://github.com/kez-lab/Sora/blob/main/README.ko.md" target="_blank" rel="noopener noreferrer">
+            한국어 README
+          </a>
+          <a
+            href="https://github.com/kez-lab/Sora/blob/main/THIRD_PARTY_NOTICES.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="footer_notices"
+          >
+            Third-party notices
+          </a>
+          <a
+            href="https://github.com/kez-lab/Sora/blob/main/CONTRIBUTING.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="footer_contributing"
+          >
+            Contributing
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>

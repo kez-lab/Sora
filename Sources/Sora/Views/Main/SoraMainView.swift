@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import SoraCore
 
 struct SoraMainView: View {
     @ObservedObject var viewModel: SoraViewModel
@@ -23,11 +24,15 @@ struct SoraMainView: View {
                         errorBanner(message: error)
                     }
 
-                    MeetingDetailView(
-                        viewModel: viewModel,
-                        recorder: viewModel.recorder,
-                        player: viewModel.player
-                    )
+                    if viewModel.isArchivePresented && !isLiveRecordingActive {
+                        SoraMeetingsArchiveView(viewModel: viewModel, recorder: viewModel.recorder)
+                    } else {
+                        MeetingDetailView(
+                            viewModel: viewModel,
+                            recorder: viewModel.recorder,
+                            player: viewModel.player
+                        )
+                    }
                 }
             }
             .navigationSplitViewStyle(.balanced)
@@ -73,6 +78,25 @@ struct SoraMainView: View {
         .sheet(isPresented: $viewModel.showShortcutsHelp) {
             KeyboardShortcutsSheet()
         }
+        .sheet(item: editingDateMeetingBinding) { meeting in
+            MeetingDateEditorSheet(meeting: meeting) { newDate in
+                viewModel.updateMeetingDate(meeting.id, to: newDate)
+            }
+        }
+    }
+
+    private var editingDateMeetingBinding: Binding<Meeting?> {
+        Binding(
+            get: {
+                guard let id = viewModel.editingDateMeetingID else { return nil }
+                return viewModel.meetings.first(where: { $0.id == id })
+            },
+            set: { newValue in
+                if newValue == nil {
+                    viewModel.editingDateMeetingID = nil
+                }
+            }
+        )
     }
 
     private var audioDropOverlay: some View {

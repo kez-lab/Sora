@@ -15,6 +15,17 @@ extension SoraViewModel {
         updateMeetingTitle(id, title: trimmed)
     }
 
+    func updateMeetingDate(_ id: UUID, to newDate: Date, calendar: Calendar = .current) {
+        guard let idx = meetings.firstIndex(where: { $0.id == id }) else { return }
+        meetings[idx].createdAt = newDate
+        meetings.sort { $0.createdAt > $1.createdAt }
+        if selectedCalendarDate != nil, selectedMeetingID == id {
+            selectedCalendarDate = calendar.startOfDay(for: newDate)
+        }
+        persist()
+        showToast("회의 날짜를 \(Self.calendarChipLabel(for: newDate, calendar: calendar))로 변경했습니다")
+    }
+
     func updateMeetingNotes(_ id: UUID, notes: String) {
         updateMeeting(id: id) { $0.notes = notes }
     }

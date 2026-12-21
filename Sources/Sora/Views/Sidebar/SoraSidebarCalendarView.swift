@@ -12,16 +12,18 @@ struct SoraSidebarCalendarView: View {
 
     init(viewModel: SoraViewModel) {
         self.viewModel = viewModel
-        let anchor = viewModel.selectedCalendarDate ?? Date()
+        let anchor = viewModel.selectedCalendarDate ?? viewModel.selectedMeeting?.createdAt ?? Date()
         let cal = Calendar.current
         let comps = cal.dateComponents([.year, .month], from: anchor)
         _displayedMonth = State(initialValue: cal.date(from: comps) ?? anchor)
     }
 
     var body: some View {
-        let dayCounts = viewModel.meetingCountsByDay(calendar: calendar)
-        let monthMeetingTotal = totalMeetings(in: displayedMonth, counts: dayCounts)
+        let groupedByDay = viewModel.meetingsByDay(calendar: calendar)
+        let months = viewModel.monthsWithMeetings(calendar: calendar)
+        let monthMeetingTotal = totalMeetings(in: displayedMonth, grouped: groupedByDay)
         let days = calendarCells(for: displayedMonth)
+        let activeMeetingDate = viewModel.selectedMeeting?.createdAt
 
         VStack(alignment: .leading, spacing: 8) {
             // Month navigation header
@@ -49,7 +51,7 @@ struct SoraSidebarCalendarView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(SoraTheme.accent)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 5)
                     .frame(height: 22)
                     .soraHoverBackground(cornerRadius: 5)
                     .help("오늘 날짜로 이동")
@@ -61,7 +63,7 @@ struct SoraSidebarCalendarView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(SoraTheme.inkSecondary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 22)
                 }
                 .buttonStyle(.plain)
                 .soraHoverBackground(cornerRadius: 5)
@@ -73,11 +75,50 @@ struct SoraSidebarCalendarView: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(SoraTheme.inkSecondary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 22)
                 }
                 .buttonStyle(.plain)
                 .soraHoverBackground(cornerRadius: 5)
                 .help("다음 달")
+
+                let fullCalOpen = viewModel.isArchivePresented && viewModel.archiveViewMode == .calendar
+                Button {
+                    viewModel.toggleArchive(mode: .calendar)
+                } label: {
+                    Image(systemName: fullCalOpen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(fullCalOpen ? SoraTheme.accent : SoraTheme.inkSecondary)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .soraHoverBackground(cornerRadius: 5)
+                .help(fullCalOpen ? "전체 캘린더 닫기 (⇧⌘C)" : "전체 캘린더로 크게 보기 (⇧⌘C)")
+            }
+
+            // Quick month-jump strip when previous recordings span multiple months
+            if months.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(months, id: \.monthStart) { entry in
+                            let isCurrent = calendar.isDate(entry.monthStart, equalTo: displayedMonth, toGranularity: .month)
+                            Button {
+                                displayedMonth = entry.monthStart
+                            } label: {
+                                Text("\(shortMonthLabel(entry.monthStart)) (\(entry.count))")
+                                    .font(.system(size: 10.5, weight: isCurrent ? .semibold : .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isCurrent ? SoraTheme.accent : SoraTheme.inkSecondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2.5)
+                                    .background(
+                                        isCurrent ? SoraTheme.accentSoft : SoraTheme.subtleSurface,
+                                        in: Capsule()
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
 
             // Weekday header
@@ -91,12 +132,14 @@ struct SoraSidebarCalendarView: View {
                 }
             }
 
-            // Day grid
+            // Day grid with multi-dot indicators for each recording
             LazyVGrid(columns: columns, spacing: 3) {
                 ForEach(days) { cell in
                     if let date = cell.date {
-                        let count = dayCounts[calendar.startOfDay(for: date)] ?? 0
+                        let dayMeetings = groupedByDay[calendar.startOfDay(for: date)] ?? []
+                        let count = dayMeetings.count
                         let isSelected = viewModel.selectedCalendarDate.map { calendar.isDate($0, inSameDayAs: date) } ?? false
+                        let isActiveMeetingDay = activeMeetingDate.map { calendar.isDate($0, inSameDayAs: date) } ?? false
                         let isToday = calendar.isDateInToday(date)
 
                         Button {
@@ -113,16 +156,30 @@ struct SoraSidebarCalendarView: View {
                                             Circle()
                                                 .fill(SoraTheme.accent)
                                                 .frame(width: 22, height: 22)
+                                        } else if isActiveMeetingDay && !isToday {
+                                            Circle()
+                                                .fill(SoraTheme.accentSoft)
+                                                .frame(width: 22, height: 22)
                                         } else if isToday {
                                             Circle()
-                                                .strokeBorder(SoraTheme.accent.opacity(0.65), lineWidth: 1.2)
+                                                .strokeBorder(SoraTheme.accent.opacity(0.7), lineWidth: 1.2)
                                                 .frame(width: 22, height: 22)
                                         }
                                     }
 
-                                Circle()
-                                    .fill(count > 0 ? SoraTheme.accent.opacity(0.85) : Color.clear)
-                                    .frame(width: 3.5, height: 3.5)
+                                HStack(spacing: 2) {
+                                    if count > 0 {
+                                        ForEach(0..<min(count, 3), id: \.self) { _ in
+                                            Circle()
+                                                .fill(SoraTheme.accent.opacity(isSelected ? 0.95 : 0.85))
+                                                .frame(width: 3.5, height: 3.5)
+                                        }
+                                    } else {
+                                        Circle()
+                                            .fill(Color.clear)
+                                            .frame(width: 3.5, height: 3.5)
+                                    }
+                                }
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 31)
@@ -130,7 +187,7 @@ struct SoraSidebarCalendarView: View {
                         }
                         .buttonStyle(.plain)
                         .soraHoverBackground(cornerRadius: 6)
-                        .help(dayTooltip(date: date, count: count))
+                        .help(dayTooltip(date: date, meetings: dayMeetings))
                     } else {
                         Color.clear
                             .frame(height: 30)
@@ -146,11 +203,20 @@ struct SoraSidebarCalendarView: View {
         )
         .onChange(of: viewModel.selectedCalendarDate) { _, newDate in
             guard let newDate else { return }
-            if !calendar.isDate(newDate, equalTo: displayedMonth, toGranularity: .month) {
-                let comps = calendar.dateComponents([.year, .month], from: newDate)
-                if let monthStart = calendar.date(from: comps) {
-                    displayedMonth = monthStart
-                }
+            syncDisplayedMonth(to: newDate)
+        }
+        .onChange(of: viewModel.selectedMeetingID) { _, _ in
+            guard viewModel.selectedCalendarDate == nil,
+                  let createdAt = viewModel.selectedMeeting?.createdAt else { return }
+            syncDisplayedMonth(to: createdAt)
+        }
+    }
+
+    private func syncDisplayedMonth(to date: Date) {
+        if !calendar.isDate(date, equalTo: displayedMonth, toGranularity: .month) {
+            let comps = calendar.dateComponents([.year, .month], from: date)
+            if let monthStart = calendar.date(from: comps) {
+                displayedMonth = monthStart
             }
         }
     }
@@ -183,17 +249,28 @@ struct SoraSidebarCalendarView: View {
         return f.string(from: date)
     }
 
-    private func dayTooltip(date: Date, count: Int) -> String {
+    private func shortMonthLabel(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+        f.dateFormat = sameYear ? "M월" : "yy.M월"
+        return f.string(from: date)
+    }
+
+    private func dayTooltip(date: Date, meetings: [Meeting]) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "ko_KR")
         f.dateFormat = "M월 d일 (E)"
         let label = f.string(from: date)
-        return count > 0 ? "\(label) · 회의 \(count)건" : "\(label) · 기록 없음"
+        guard !meetings.isEmpty else { return "\(label) · 기록 없음" }
+        let titles = meetings.prefix(3).map { $0.title.isEmpty ? "제목 없는 회의" : $0.title }.joined(separator: ", ")
+        let suffix = meetings.count > 3 ? " 외 \(meetings.count - 3)건" : ""
+        return "\(label) · \(meetings.count)건 (\(titles)\(suffix))"
     }
 
-    private func totalMeetings(in month: Date, counts: [Date: Int]) -> Int {
-        counts.reduce(0) { sum, entry in
-            calendar.isDate(entry.key, equalTo: month, toGranularity: .month) ? sum + entry.value : sum
+    private func totalMeetings(in month: Date, grouped: [Date: [Meeting]]) -> Int {
+        grouped.reduce(0) { sum, entry in
+            calendar.isDate(entry.key, equalTo: month, toGranularity: .month) ? sum + entry.value.count : sum
         }
     }
 
@@ -204,7 +281,7 @@ struct SoraSidebarCalendarView: View {
         }
 
         let firstDay = monthInterval.start
-        let firstWeekday = calendar.component(.weekday, from: firstDay) // 1 = Sun ... 7 = Sat
+        let firstWeekday = calendar.component(.weekday, from: firstDay)
         let leadingBlanks = max(0, firstWeekday - 1)
 
         var cells: [CalendarDayCell] = (0..<leadingBlanks).map { idx in

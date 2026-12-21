@@ -57,6 +57,12 @@ struct SoraApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(viewModel.selectedMeeting == nil || viewModel.recorder.isRecording)
+
+                Button("회의 날짜 변경...") {
+                    viewModel.requestDateEdit()
+                }
+                .keyboardShortcut("d", modifiers: [.command, .option])
+                .disabled(viewModel.selectedMeeting == nil || viewModel.recorder.isRecording)
             }
 
             CommandGroup(after: .textEditing) {
@@ -109,10 +115,22 @@ struct SoraApp: App {
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
 
-                Button(viewModel.isCalendarVisible ? "캘린더 숨기기" : "날짜별 캘린더 보기") {
+                Button(viewModel.isCalendarVisible ? "사이드바 캘린더 숨기기" : "사이드바 캘린더 보기") {
                     viewModel.isCalendarVisible.toggle()
                 }
                 .keyboardShortcut("c", modifiers: [.command, .option])
+
+                Button(viewModel.isArchivePresented && viewModel.archiveViewMode == .list ? "전체 회의 기록 닫기" : "전체 회의 기록 모아보기") {
+                    viewModel.toggleArchive(mode: .list)
+                }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(viewModel.recorder.isRecording)
+
+                Button(viewModel.isArchivePresented && viewModel.archiveViewMode == .calendar ? "월간 캘린더 닫기" : "월간 캘린더 보기") {
+                    viewModel.toggleArchive(mode: .calendar)
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(viewModel.recorder.isRecording)
 
                 Button(viewModel.isInspectorVisible ? "표시와 메모 패널 닫기" : "표시와 메모 패널 열기") {
                     viewModel.toggleInspector()

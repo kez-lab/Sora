@@ -40,6 +40,27 @@ enum SidebarMeetingFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum SoraArchiveViewMode: String, CaseIterable, Identifiable, Sendable {
+    case list
+    case calendar
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .list: return "목록"
+        case .calendar: return "캘린더"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .list: return "list.bullet.rectangle"
+        case .calendar: return "calendar"
+        }
+    }
+}
+
 /// A note line parsed from `Meeting.notes` (either timestamped `[MM:SS]` or freeform text).
 struct ParsedMeetingNote: Identifiable, Hashable, Sendable {
     let id: String
