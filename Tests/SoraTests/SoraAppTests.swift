@@ -5,8 +5,8 @@ import SwiftUI
 import XCTest
 @testable import Sora
 
-/// Unit tests for Option A ("보관함") behaviors and opt-in headless SwiftUI snapshot renderer.
-final class SoraOptionATests: XCTestCase {
+/// Unit tests for Sora app ViewModel behaviors and opt-in headless SwiftUI snapshot renderer.
+final class SoraAppTests: XCTestCase {
     @MainActor
     func testNoteDraftLocksTimestampOnFirstKeystroke() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SoraNoteLock-\(UUID().uuidString)")
@@ -14,7 +14,7 @@ final class SoraOptionATests: XCTestCase {
 
         let repo = LocalMeetingRepository(baseDirectory: root)
         try Self.writeSilence(to: repo.audioURL(for: "example.wav"), seconds: 90)
-        let vm = SoraViewModel(repository: repo, captureService: MockOptionACapture())
+        let vm = SoraViewModel(repository: repo, captureService: MockAudioCaptureService())
         let meeting = Meeting(title: "테스트 회의", duration: 90, audioFileName: "example.wav", status: .completed)
         vm.meetings = [meeting]
         vm.selectMeeting(meeting.id)
@@ -79,7 +79,7 @@ final class SoraOptionATests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SoraUnmark-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let repo = LocalMeetingRepository(baseDirectory: root)
-        let vm = SoraViewModel(repository: repo, captureService: MockOptionACapture())
+        let vm = SoraViewModel(repository: repo, captureService: MockAudioCaptureService())
         let seg = TranscriptSegment(speakerID: "a", startTime: 29, endTime: 35, text: "김녕항", isBookmarked: true)
         let meeting = Meeting(
             title: "테스트",
@@ -162,8 +162,8 @@ final class SoraOptionATests: XCTestCase {
         let repo = LocalMeetingRepository(baseDirectory: root.appendingPathComponent("store"))
         let vm = SoraViewModel(
             repository: repo,
-            pipeline: MockOptionAPipeline(),
-            captureService: MockOptionACapture()
+            pipeline: MockMeetingPipeline(),
+            captureService: MockAudioCaptureService()
         )
 
         // Unsupported only -> error banner, 0 imported
@@ -193,7 +193,7 @@ final class SoraOptionATests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SoraCal-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let repo = LocalMeetingRepository(baseDirectory: root)
-        let vm = SoraViewModel(repository: repo, captureService: MockOptionACapture())
+        let vm = SoraViewModel(repository: repo, captureService: MockAudioCaptureService())
 
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date()).addingTimeInterval(10 * 3600)
@@ -224,7 +224,7 @@ final class SoraOptionATests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SoraSpeakerless-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let repo = LocalMeetingRepository(baseDirectory: root)
-        let vm = SoraViewModel(repository: repo, captureService: MockOptionACapture())
+        let vm = SoraViewModel(repository: repo, captureService: MockAudioCaptureService())
         defer {
             vm.hideSpeakerLabels = false
         }
@@ -255,9 +255,9 @@ final class SoraOptionATests: XCTestCase {
     }
 
     @MainActor
-    func testOptionAWorkspaceSnapshots() async throws {
+    func testWorkspaceSnapshots() async throws {
         guard let path = ProcessInfo.processInfo.environment["SORA_SNAPSHOTS"], !path.isEmpty else {
-            throw XCTSkip("Set SORA_SNAPSHOTS to an output directory to render headless Option A workspace snapshots.")
+            throw XCTSkip("Set SORA_SNAPSHOTS to an output directory to render headless Sora workspace snapshots.")
         }
         let output = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -270,13 +270,13 @@ final class SoraOptionATests: XCTestCase {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
 
-        let model = SoraViewModel(repository: repository, captureService: MockOptionACapture())
+        let model = SoraViewModel(repository: repository, captureService: MockAudioCaptureService())
         let initial = Self.exampleMeetings()
 
         // 1. Empty state
         try await render(model, name: "empty", output: output)
 
-        // 2. Main Option A transcript + side-by-side inspector (1160x760 light)
+        // 2. Main transcript + side-by-side inspector (1160x760 light)
         model.meetings = initial
         model.selectMeeting(initial[0].id)
         model.player.seek(to: 32)
@@ -439,7 +439,7 @@ final class SoraOptionATests: XCTestCase {
         buffer.frameLength = buffer.frameCapacity
         let ptr = try XCTUnwrap(buffer.floatChannelData?[0])
         for sec in 0..<seconds {
-            // Natural speech bursts interspersed with quiet turn pauses (like A.png)
+            // Natural speech bursts interspersed with quiet turn pauses
             let isPause = (sec % 6 == 0) || (sec % 11 == 5)
             for i in 0..<8000 {
                 let t = Double(sec) + Double(i) / 8000.0
@@ -499,7 +499,7 @@ final class SoraOptionATests: XCTestCase {
     }
 }
 
-private struct MockOptionACapture: AudioCaptureServiceProtocol {
+private struct MockAudioCaptureService: AudioCaptureServiceProtocol {
     func permissionStatus() -> AudioPermissionStatus { .authorized }
     func requestPermission() async -> Bool { true }
     func availableInputDevices() -> [AudioInputDevice] {
@@ -530,7 +530,7 @@ private struct MockOptionACapture: AudioCaptureServiceProtocol {
     func stopCapture() async -> AudioCaptureResult? { nil }
 }
 
-private struct MockOptionAPipeline: MeetingPipelineProtocol {
+private struct MockMeetingPipeline: MeetingPipelineProtocol {
     func preloadModels(
         modelVariant: SoraModelVariant,
         enableDiarization: Bool,

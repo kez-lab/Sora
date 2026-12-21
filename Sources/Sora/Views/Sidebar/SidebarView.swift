@@ -19,7 +19,7 @@ struct SidebarView: View {
         .background(SoraTheme.sidebarSurface.ignoresSafeArea())
     }
 
-    // MARK: - Option A Quiet Brand Header
+    // MARK: - Brand Header
     private var headerSection: some View {
         HStack(spacing: 8) {
             SoraLogoMark(size: 21)
@@ -52,7 +52,7 @@ struct SidebarView: View {
         .padding(.bottom, 10)
     }
 
-    // MARK: - Recessed Search, Calendar & Option A Segmented Filter Row
+    // MARK: - Search, Calendar & Segmented Filter Row
     private var searchAndFilterSection: some View {
         VStack(spacing: 9) {
             HStack(spacing: 6) {
@@ -175,7 +175,7 @@ struct SidebarView: View {
         .padding(.bottom, 8)
     }
 
-    // MARK: - Option A Library List (Cobalt Selected Row + Quiet Unselected Rows)
+    // MARK: - Meeting Library List
     private var meetingList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
@@ -272,7 +272,7 @@ struct SidebarView: View {
         }
     }
 
-    // MARK: - Option A Quiet Local-Processing Footer
+    // MARK: - Local-Processing Footer
     private var localPrivacyFooter: some View {
         HStack(spacing: 6) {
             Button {

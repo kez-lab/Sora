@@ -1,7 +1,7 @@
 import SwiftUI
 import SoraCore
 
-/// Option A bottom-deck acoustic waveform scrubber.
+/// Bottom-deck acoustic waveform scrubber.
 /// Renders played/unplayed symmetric bars (cobalt blue vs slate), a crisp vertical playhead line,
 /// deduplicated bookmark pins above the waveform, and a dark hover timestamp tooltip.
 struct SpeakerTimelineScrubber: View {
@@ -50,7 +50,7 @@ struct SpeakerTimelineScrubber: View {
                     }
                     .frame(height: 14)
 
-                    // 2. Option A symmetric waveform bars + cobalt vertical seekline
+                    // 2. Symmetric waveform bars + cobalt vertical seekline
                     Canvas { context, size in
                         let barWidth: CGFloat = 2.0
                         let barGap: CGFloat = 2.0

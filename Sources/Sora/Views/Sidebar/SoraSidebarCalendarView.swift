@@ -1,7 +1,7 @@
 import SwiftUI
 import SoraCore
 
-/// Compact Option A month calendar embedded in the sidebar for browsing meetings by date.
+/// Compact month calendar embedded in the sidebar for browsing meetings by date.
 struct SoraSidebarCalendarView: View {
     @ObservedObject var viewModel: SoraViewModel
     @State private var displayedMonth: Date

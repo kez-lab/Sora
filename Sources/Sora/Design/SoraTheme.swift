@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import SoraCore
 
-/// Sora Option A ("보관함") Design System — Crisp studio macOS aesthetic.
+/// Sora Design System — Crisp studio macOS aesthetic.
 /// Calibrated cobalt blue selection & playback accents on pure white canvas (Light)
 /// and deep slate-graphite (Dark), reserving red exclusively for live recording state.
 enum SoraTheme {
@@ -140,7 +140,7 @@ enum SoraTheme {
             : NSColor(srgbRed: 0.478, green: 0.522, blue: 0.580, alpha: 1.0)
     })
 
-    // MARK: - Option A Accents (Cobalt Blue Selection + Reserved Red Recording)
+    // MARK: - Accents (Cobalt Blue Selection + Reserved Red Recording)
 
     /// Signature Cobalt accent (`--accent`: #185BC5 light / #89B5FF dark).
     static let accent = Color(nsColor: NSColor(name: nil) { appearance in
@@ -194,7 +194,7 @@ enum SoraTheme {
     })
     static let bookmarkGold = accent                                          // Unified cobalt bookmarks
 
-    // MARK: - Harmonious Adaptive Speaker Dots (Matches Option A: cobalt, jade, iris...)
+    // MARK: - Harmonious Adaptive Speaker Dots (cobalt, jade, iris...)
     static let speakerPalette: [Color] = [
         // 0: Cobalt (.who-a)
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -238,7 +238,7 @@ enum SoraTheme {
         speakerPalette[abs(index) % speakerPalette.count]
     }
 
-    // MARK: - Typography Scale (Option A Studio Precision)
+    // MARK: - Typography Scale
     enum Typography {
         static let documentTitle = Font.system(size: 21, weight: .bold, design: .default)
         static let sectionTitle = Font.system(size: 15, weight: .semibold, design: .default)

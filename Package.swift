@@ -12,7 +12,7 @@ let package = Package(
         .executable(name: "Sora", targets: ["Sora"])
     ],
     dependencies: [
-        .package(url: "https://github.com/soniqo/speech-swift.git", branch: "main"),
+        .package(url: "https://github.com/soniqo/speech-swift.git", revision: "e2fbb6d3de66ab5cb60440608ce1567e12778e87"),
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.9.1")
     ],
     targets: [
